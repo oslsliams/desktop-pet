@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest # Apple silicon
+          # Apple silicon. Pinned to macos-14: macos-latest hit runner capacity limits on the first release.
+          - os: macos-14
             dist: dist:mac
             files: release/*.dmg
           - os: windows-latest
@@ -60,6 +61,7 @@ jobs:
           name: Desktop Pet ${{ github.ref_type == 'tag' && github.ref_name || steps.version.outputs.tag }}
           files: ${{ matrix.files }}
           fail_on_unmatched_files: true
+          overwrite_files: true
           body: |
             **Mac (Apple silicon):** download the `.dmg`, drag the app to Applications, then right-click it → Open the first time.
             **Windows:** download the `.exe`; if SmartScreen warns you, click More info → Run anyway.
