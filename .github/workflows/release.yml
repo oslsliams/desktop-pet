@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple silicon. Pinned to macos-14: macos-latest hit runner capacity limits on the first release.
-          - os: macos-14
+          # Apple silicon. (If this job is cancelled with "not acquired by Runner", GitHub was out of
+          # Mac machines: just run the workflow again.)
+          - os: macos-latest
             dist: dist:mac
             files: release/*.dmg
           - os: windows-latest
