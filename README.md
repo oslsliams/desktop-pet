@@ -70,9 +70,9 @@ Handy flags: `npm run build && npx electron . --profile=/tmp/test-save` runs wit
 Releases are built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)):
 
 1. Bump `version` in `package.json` and add a line to [CHANGELOG.md](CHANGELOG.md).
-2. Go to **Actions → Release → Run workflow**.
+2. Commit and push to `main`.
 
-It builds the Mac and Windows installers and publishes them as release `v<version>`. Pushing a tag like `v1.2.3` does the same.
+That's it: a changed `package.json` on `main` builds the Mac and Windows installers and publishes them as release `v<version>` (about 10 minutes). You can also start it by hand from **Actions → Release → Run workflow**.
 
 ## Tech
 

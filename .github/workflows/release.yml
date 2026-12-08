@@ -1,10 +1,14 @@
-# Builds the Mac (.dmg) and Windows (.exe) installers and publishes them as a GitHub Release.
-# Run it from the Actions tab ("Run workflow"), or push a tag like v1.2.3.
+# Builds the Mac (.dmg) and Windows (.exe) installers and publishes them as a GitHub Release
+# named after the version in package.json.
+# Runs when package.json (the version) or this file changes on main, when a tag like v1.2.3 is
+# pushed, or by hand from the Actions tab ("Run workflow").
 name: Release
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: [package.json, .github/workflows/release.yml]
     tags: ["v*"]
 
 permissions:
