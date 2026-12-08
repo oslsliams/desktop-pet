@@ -1,0 +1,111 @@
+{
+  "name": "desktop-pet",
+  "productName": "Desktop Pet",
+  "version": "0.10.0",
+  "description": "A character you design that runs your desktop like a parkour course, and does file chores.",
+  "main": "dist/main/index.js",
+  "private": true,
+  "scripts": {
+    "build:main": "node scripts/build-main.mjs",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "sprites": "node scripts/make-sprites.mjs",
+    "test-files": "node scripts/make-test-files.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dist:mac": "npm run build:helper && npm run build && electron-builder --mac --arm64 --publish never",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "build:helper": "mkdir -p native/bin && (command -v swiftc >/dev/null && swiftc -O native/windows.swift -o native/bin/windows-helper || echo \"swiftc not found: Kile will only use screen floors\")"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "heic-convert": "^2.1.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/yazl": "^3.3.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-store": "^12.0.0",
+    "esbuild": "^0.28.2",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "yazl": "^3.3.1",
+    "zod": "^4.6.7"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "ffmpeg-static@5.3.0": true,
+    "electron-winstaller@5.4.0": true
+  },
+  "build": {
+    "appId": "com.desktoppet.app",
+    "productName": "Desktop Pet",
+    "files": [
+      "dist/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "assets",
+        "to": "assets"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**",
+      "node_modules/sharp/**",
+      "node_modules/@img/**"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.entertainment",
+      "extraResources": [
+        {
+          "from": "native/bin",
+          "to": "native",
+          "filter": [
+            "windows-helper"
+          ]
+        }
+      ],
+      "artifactName": "Desktop-Pet-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Desktop-Pet-Setup-${version}.${ext}"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": null
+  }
+}

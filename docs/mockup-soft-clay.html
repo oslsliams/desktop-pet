@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Soft Clay Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --display: Fredoka, ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif; --body: Nunito, ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+    --cream: #fff7ec; --paper: #fffdf8; --cocoa: #4a3730; --cocoa-2: #8a6f62;
+    --peach: #ffb4a2; --peach-d: #e98a73; --butter: #ffe29a; --butter-d: #e8bd4f;
+    --mint: #b8f2e6; --mint-d: #6fcfb9; --lilac: #d9c8ff; --lilac-d: #a88be8; --rose: #ffc8dd; --rose-d: #ee8fb4;
+    --shadow: 0 14px 30px rgba(196, 130, 100, .22);
+    --clay: inset 0 -6px 0 rgba(74, 55, 48, .06), inset 0 4px 0 rgba(255, 255, 255, .8), var(--shadow);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--body); color: var(--cocoa); background: var(--cream);
+    background-image: radial-gradient(rgba(233, 138, 115, .12) 1.5px, transparent 1.6px); background-size: 22px 22px; }
+  h1, h2, h3, .display { font-family: var(--display); letter-spacing: .2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 24px 60px; }
+  .intro { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .intro h1 { margin: 0; font-size: 34px; font-weight: 700; }
+  .intro p { margin: 4px 0 0; color: var(--cocoa-2); font-weight: 700; }
+  .tag { font-family: var(--display); font-weight: 600; font-size: 13px; padding: 4px 12px; border-radius: 999px; background: var(--butter); box-shadow: inset 0 -3px 0 rgba(0,0,0,.06); }
+  .grid { display: grid; grid-template-columns: 330px 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .label { font-family: var(--display); font-weight: 600; font-size: 14px; color: var(--cocoa-2); margin: 0 0 10px 6px; text-transform: lowercase; }
+
+  /* ---------- icons ---------- */
+  .ico { width: 26px; height: 26px; flex: none; }
+  .ico * { stroke: var(--cocoa); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- the desktop scene ---------- */
+  .desk { position: relative; height: 560px; border-radius: 34px; overflow: hidden; box-shadow: var(--clay);
+    background: linear-gradient(180deg, #d7ecff 0%, #f5e9ff 60%, #ffe9dd 100%); }
+  .desk .win { position: absolute; left: 22px; right: 60px; top: 300px; height: 140px; border-radius: 18px; background: rgba(255,255,255,.7);
+    box-shadow: 0 8px 20px rgba(100,80,140,.15); }
+  .desk .win::before { content: ""; position: absolute; left: 14px; top: 12px; width: 46px; height: 10px; border-radius: 6px;
+    background: radial-gradient(circle at 5px 5px, #ff8a80 4px, transparent 4.5px), radial-gradient(circle at 21px 5px, #ffd166 4px, transparent 4.5px), radial-gradient(circle at 37px 5px, #80ed99 4px, transparent 4.5px); }
+  .pet { position: absolute; left: 112px; top: 172px; width: 128px; height: 128px; filter: drop-shadow(0 6px 6px rgba(80,50,60,.18)); }
+  .pet img { width: 100%; }
+  .bubble { position: absolute; left: 34px; top: 46px; width: 262px; padding: 14px 16px 12px; border-radius: 26px; background: var(--paper);
+    box-shadow: var(--clay); font-weight: 700; line-height: 1.35; animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+  .bubble::after { content: ""; position: absolute; left: 118px; bottom: -14px; width: 26px; height: 22px; background: var(--paper);
+    border-radius: 0 0 18px 4px; transform: skewX(-18deg); box-shadow: 4px 6px 8px rgba(196,130,100,.12); }
+  .bubble .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  @keyframes pop { from { transform: scale(.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* ---------- squishy buttons ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 8px; font: 700 14px var(--body); color: var(--cocoa); border: 0; cursor: pointer;
+    padding: 9px 16px; border-radius: 999px; background: var(--butter); box-shadow: inset 0 3px 0 rgba(255,255,255,.75), 0 4px 0 var(--butter-d);
+    transition: transform .08s, box-shadow .08s; }
+  .btn:hover { transform: translateY(-1px) rotate(-1deg); }
+  .btn:active { transform: translateY(3px); box-shadow: inset 0 3px 0 rgba(255,255,255,.75), 0 1px 0 var(--butter-d); }
+  .btn.peach { background: var(--peach); box-shadow: inset 0 3px 0 rgba(255,255,255,.6), 0 4px 0 var(--peach-d); }
+  .btn.mint { background: var(--mint); box-shadow: inset 0 3px 0 rgba(255,255,255,.7), 0 4px 0 var(--mint-d); }
+  .btn.lilac { background: var(--lilac); box-shadow: inset 0 3px 0 rgba(255,255,255,.7), 0 4px 0 var(--lilac-d); }
+  .btn.ghost { background: transparent; box-shadow: inset 0 0 0 2.5px rgba(74,55,48,.15); }
+  .btn.small { padding: 6px 12px; font-size: 13px; }
+  .btn .ico { width: 20px; height: 20px; }
+
+  /* drop menu */
+  .drop { position: absolute; left: 40px; right: 40px; bottom: 22px; padding: 14px; border-radius: 26px; background: var(--paper); box-shadow: var(--clay); }
+  .drop h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; display: flex; justify-content: space-between; }
+  .drop h3 small { font-family: var(--body); font-weight: 700; color: var(--cocoa-2); }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chip { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 16px; font-weight: 800; font-size: 13px; background: #fff3e6;
+    box-shadow: inset 0 -3px 0 rgba(74,55,48,.06); }
+  .chip.on { background: var(--lilac); box-shadow: inset 0 -3px 0 rgba(74,55,48,.1), 0 0 0 3px #fff, 0 0 0 5px var(--lilac-d); }
+  .chip .ico { width: 22px; height: 22px; }
+
+  /* ---------- app window ---------- */
+  .app { border-radius: 34px; background: var(--paper); box-shadow: var(--clay); padding: 22px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .top h2 { margin: 0; font-size: 28px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .lvl { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+  .xp { width: 170px; height: 16px; border-radius: 999px; background: #f3e5d8; box-shadow: inset 0 2px 3px rgba(74,55,48,.12); overflow: hidden; }
+  .xp > i { display: block; height: 100%; width: 62%; border-radius: 999px; background: linear-gradient(90deg, var(--peach), var(--rose));
+    box-shadow: inset 0 3px 0 rgba(255,255,255,.55); }
+  .tabs { display: flex; gap: 8px; padding: 6px; border-radius: 999px; background: #f6ebdf; box-shadow: inset 0 2px 4px rgba(74,55,48,.1); margin-bottom: 20px; width: fit-content; }
+  .tab { display: flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 999px; font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--cocoa-2); }
+  .tab .ico { width: 22px; height: 22px; }
+  .tab.on { background: var(--paper); color: var(--cocoa); box-shadow: 0 3px 0 rgba(74,55,48,.08), 0 6px 12px rgba(196,130,100,.18); }
+
+  .zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+  .zone { position: relative; border-radius: 28px; padding: 18px; min-height: 190px; overflow: hidden;
+    box-shadow: inset 0 -6px 0 rgba(0,0,0,.06), inset 0 4px 0 rgba(255,255,255,.6), 0 10px 20px rgba(120,90,140,.15); transition: transform .2s; }
+  .zone:hover { transform: translateY(-4px) rotate(-.6deg); }
+  .zone h3 { margin: 6px 0 2px; font-size: 21px; font-weight: 700; }
+  .zone p { margin: 0 0 12px; font-weight: 700; font-size: 13px; opacity: .75; }
+  .zone .art { position: absolute; right: -6px; top: -6px; width: 112px; height: 112px; opacity: .95; }
+  .zone .loot { display: flex; gap: 6px; margin-bottom: 12px; }
+  .zone .loot span { width: 30px; height: 30px; border-radius: 10px; background: rgba(255,255,255,.65); display: grid; place-items: center; }
+  .zone .loot .ico { width: 20px; height: 20px; }
+  .zone.meadow { background: #dff5d8; }
+  .zone.woods { background: #cfe9d6; }
+  .zone.caves { background: #e6dcff; }
+  .zone.locked { background: #efe8e0; color: var(--cocoa-2); min-height: 150px; }
+  .zone.locked .lock { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 600; }
+  .zone.locked > :not(.lock) { filter: blur(2px) grayscale(.6); opacity: .5; }
+
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+  .card { border-radius: 26px; background: #fff4ea; padding: 16px; box-shadow: inset 0 -4px 0 rgba(74,55,48,.05), inset 0 3px 0 rgba(255,255,255,.8); }
+  .card h3 { margin: 0 0 10px; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .egg { display: flex; align-items: center; gap: 14px; }
+  .egg svg { width: 64px; height: 64px; animation: wob 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+  @keyframes wob { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-8deg); } 86% { transform: rotate(7deg); } 93% { transform: rotate(-3deg); } }
+  .meter { height: 12px; border-radius: 999px; background: #f0dfcf; overflow: hidden; margin: 6px 0; }
+  .meter i { display: block; height: 100%; border-radius: 999px; background: var(--mint-d); box-shadow: inset 0 3px 0 rgba(255,255,255,.5); }
+  .muted { color: var(--cocoa-2); font-weight: 700; font-size: 13px; }
+  .toggle { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; font-weight: 800; }
+  .sw { width: 50px; height: 30px; border-radius: 999px; background: var(--mint-d); position: relative; box-shadow: inset 0 2px 4px rgba(0,0,0,.12); }
+  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.12); }
+  .sw.off { background: #e7d8c9; }
+  .sw.off::after { right: auto; left: 3px; }
+  .palette { display: flex; gap: 10px; margin-top: 26px; align-items: center; flex-wrap: wrap; }
+  .palette span { width: 44px; height: 44px; border-radius: 16px; box-shadow: inset 0 -4px 0 rgba(0,0,0,.08), inset 0 3px 0 rgba(255,255,255,.6); }
+  .palette b { font-family: var(--display); font-weight: 600; margin-right: 6px; }
+  .iconrow { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  .iconrow span { width: 52px; height: 52px; border-radius: 18px; background: var(--paper); display: grid; place-items: center; box-shadow: var(--clay); }
+  .iconrow .ico { width: 30px; height: 30px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- hand-drawn duotone icon set: thick round cocoa outline + one soft fill -->
+    <symbol id="i-wand" viewBox="0 0 32 32"><path d="M6 26 L19 13" /><path d="M19 13 l4 -4" /><path d="M22 4 l1.4 3 3 .6 -2.3 2.1 .5 3.1 -2.6 -1.5 -2.7 1.5 .6 -3.1 -2.3 -2.1 3.1 -.6 Z" fill="#ffe29a"/><circle cx="9" cy="9" r="1.2" fill="#4a3730" stroke="none"/><circle cx="27" cy="18" r="1.2" fill="#4a3730" stroke="none"/></symbol>
+    <symbol id="i-bowl" viewBox="0 0 32 32"><path d="M4 16 H28 Q28 26 16 26 Q4 26 4 16 Z" fill="#ffb4a2"/><path d="M10 12 q2 -4 0 -7 M16 12 q2 -4 0 -7 M22 12 q2 -4 0 -7" fill="none"/></symbol>
+    <symbol id="i-map" viewBox="0 0 32 32"><path d="M4 8 L11 5 L21 8 L28 5 V24 L21 27 L11 24 L4 27 Z" fill="#b8f2e6"/><path d="M11 5 V24 M21 8 V27" fill="none"/><path d="M14 15 l2 2 l4 -4" fill="none"/></symbol>
+    <symbol id="i-ball" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#d7f59a"/><path d="M5.5 12 Q16 19 26.5 12 M5.5 20 Q16 13 26.5 20" fill="none"/></symbol>
+    <symbol id="i-pack" viewBox="0 0 32 32"><path d="M8 11 Q8 6 16 6 Q24 6 24 11 V25 Q24 27 22 27 H10 Q8 27 8 25 Z" fill="#d9c8ff"/><path d="M12 6 V4 H20 V6" fill="none"/><path d="M11 17 H21 V22 H11 Z" fill="#fff"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 32 32"><path d="M16 4 l2.4 3 3.6 -1 1 3.6 3.6 1 -1 3.6 3 2.4 -3 2.4 1 3.6 -3.6 1 -1 3.6 -3.6 -1 -2.4 3 -2.4 -3 -3.6 1 -1 -3.6 -3.6 -1 1 -3.6 -3 -2.4 3 -2.4 -1 -3.6 3.6 -1 1 -3.6 3.6 1 Z" fill="#ffe29a"/><circle cx="16" cy="16" r="4" fill="#fff"/></symbol>
+    <symbol id="i-egg" viewBox="0 0 32 32"><path d="M16 4 Q25 6 25 18 Q25 28 16 28 Q7 28 7 18 Q7 6 16 4 Z" fill="#fff4dd"/><circle cx="13" cy="13" r="2" fill="#ffb4a2" stroke="none"/><circle cx="19" cy="20" r="2.6" fill="#b8f2e6" stroke="none"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 32 32"><path d="M6 26 Q6 8 26 6 Q26 24 8 26" fill="#b8f2e6"/><path d="M6 26 L18 14" fill="none"/></symbol>
+    <symbol id="i-gem" viewBox="0 0 32 32"><path d="M9 6 H23 L28 13 L16 27 L4 13 Z" fill="#d9c8ff"/><path d="M4 13 H28 M12 6 L16 13 L20 6 M16 13 V27" fill="none"/></symbol>
+    <symbol id="i-star" viewBox="0 0 32 32"><path d="M16 4 l3.5 7.5 8 1 -6 5.6 1.6 8 -7.1 -4 -7.1 4 1.6 -8 -6 -5.6 8 -1 Z" fill="#ffe29a"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 32 32"><path d="M16 27 C4 19 4 9 10.5 7.5 C13.5 6.8 15.5 9 16 10.5 C16.5 9 18.5 6.8 21.5 7.5 C28 9 28 19 16 27 Z" fill="#ffc8dd"/></symbol>
+    <symbol id="i-shelf" viewBox="0 0 32 32"><path d="M5 12 H27 V25 Q27 27 25 27 H7 Q5 27 5 25 Z" fill="#ffe29a"/><path d="M11 12 V7 H21 V12" fill="#fff"/><path d="M12 19 H20" fill="none"/></symbol>
+    <symbol id="i-convert" viewBox="0 0 32 32"><path d="M6 12 Q8 6 16 6 Q22 6 25 10 M26 20 Q24 26 16 26 Q10 26 7 22" fill="none"/><path d="M25 4 V10 H19 M7 28 V22 H13" fill="none"/></symbol>
+    <symbol id="i-cookie" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#f2c48d"/><circle cx="12" cy="13" r="1.6" fill="#4a3730" stroke="none"/><circle cx="19" cy="11" r="1.4" fill="#4a3730" stroke="none"/><circle cx="18" cy="19" r="1.7" fill="#4a3730" stroke="none"/><circle cx="12" cy="20" r="1.2" fill="#4a3730" stroke="none"/></symbol>
+    <symbol id="i-mushroom" viewBox="0 0 32 32"><path d="M5 16 Q6 5 16 5 Q26 5 27 16 Z" fill="#ffb4a2"/><path d="M12 16 V25 Q12 27 14 27 H18 Q20 27 20 25 V16" fill="#fff4dd"/><circle cx="12" cy="11" r="1.6" fill="#fff" stroke="none"/><circle cx="20" cy="10" r="2" fill="#fff" stroke="none"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <div class="intro">
+    <div>
+      <h1>Soft clay ✦ mockup</h1>
+      <p>Puffy panels · squishy buttons · hand-drawn icons · Fredoka + Nunito · warm pastels</p>
+    </div>
+    <span class="tag">concept, not final</span>
+  </div>
+
+  <div class="grid">
+    <!-- the desktop -->
+    <div>
+      <p class="label">kile on your desktop</p>
+      <div class="desk">
+        <div class="win"></div>
+        <div class="bubble">
+          Oh, a snack? <span style="color:#e98a73">3 photos</span> and a video. What should I do with them?
+          <div class="row">
+            <button class="btn small peach"><svg class="ico"><use href="#i-bowl"/></svg>Eat them</button>
+            <button class="btn small ghost">Not now</button>
+          </div>
+        </div>
+        <div class="pet"><img src="assets/pets/kile/preview.png" alt="Kile" /></div>
+        <div class="drop">
+          <h3>4 files <small>12.4 MB</small></h3>
+          <div class="chips">
+            <div class="chip on"><svg class="ico"><use href="#i-convert"/></svg>Make JPGs</div>
+            <div class="chip"><svg class="ico"><use href="#i-wand"/></svg>Email size</div>
+            <div class="chip"><svg class="ico"><use href="#i-bowl"/></svg>Feed to Kile</div>
+            <div class="chip"><svg class="ico"><use href="#i-shelf"/></svg>Hold on shelf</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- an app window -->
+    <div>
+      <p class="label">kile's world window</p>
+      <div class="app">
+        <div class="top">
+          <h2><svg class="ico" style="width:34px;height:34px"><use href="#i-map"/></svg>Kile's World</h2>
+          <div class="lvl"><span class="tag">Lv 4</span><div class="xp"><i></i></div><span class="muted">230 / 350</span></div>
+        </div>
+        <div class="tabs">
+          <div class="tab on"><svg class="ico"><use href="#i-map"/></svg>Explore</div>
+          <div class="tab"><svg class="ico"><use href="#i-egg"/></svg>Nest</div>
+          <div class="tab"><svg class="ico"><use href="#i-heart"/></svg>Friends</div>
+          <div class="tab"><svg class="ico"><use href="#i-bowl"/></svg>Tummy</div>
+          <div class="tab"><svg class="ico"><use href="#i-pack"/></svg>Backpack</div>
+        </div>
+
+        <div class="zones">
+          <div class="zone meadow">
+            <svg class="art" viewBox="0 0 120 120"><circle cx="70" cy="44" r="22" fill="#ffe29a" stroke="#4a3730" stroke-width="3"/><path d="M10 110 Q40 70 70 96 Q90 76 120 92 V120 H10 Z" fill="#b5e6a5" stroke="#4a3730" stroke-width="3" stroke-linejoin="round"/><circle cx="34" cy="98" r="5" fill="#fff" stroke="#4a3730" stroke-width="2.5"/><circle cx="34" cy="98" r="2" fill="#ffb4a2"/></svg>
+            <span class="tag" style="background:#fff">Lv 1</span>
+            <h3>Sunny Meadow</h3>
+            <p>Tall grass, sleepy bees, a pond.</p>
+            <div class="loot"><span><svg class="ico"><use href="#i-leaf"/></svg></span><span><svg class="ico"><use href="#i-cookie"/></svg></span><span><svg class="ico"><use href="#i-star"/></svg></span><span><svg class="ico"><use href="#i-egg"/></svg></span></div>
+            <button class="btn mint">Send for 1 hour</button>
+          </div>
+          <div class="zone woods">
+            <svg class="art" viewBox="0 0 120 120"><path d="M60 14 L88 62 H72 L94 100 H26 L48 62 H32 Z" fill="#7fd1a8" stroke="#4a3730" stroke-width="3" stroke-linejoin="round"/><rect x="54" y="100" width="12" height="14" rx="3" fill="#c99b7a" stroke="#4a3730" stroke-width="3"/></svg>
+            <span class="tag" style="background:#fff">Lv 2</span>
+            <h3>Whisper Woods</h3>
+            <p>Humming trees and mushrooms.</p>
+            <div class="loot"><span><svg class="ico"><use href="#i-mushroom"/></svg></span><span><svg class="ico"><use href="#i-leaf"/></svg></span><span><svg class="ico"><use href="#i-gem"/></svg></span><span><svg class="ico"><use href="#i-egg"/></svg></span></div>
+            <button class="btn">Overnight trip</button>
+          </div>
+          <div class="zone locked">
+            <div class="lock"><span class="tag" style="background:#fff">unlocks at Lv 6</span></div>
+            <h3>Cloud Isles</h3><p>Floating islands.</p><div class="loot"><span></span><span></span></div>
+          </div>
+        </div>
+
+        <div class="side">
+          <div class="card">
+            <h3><svg class="ico"><use href="#i-egg"/></svg>Nest</h3>
+            <div class="egg">
+              <svg viewBox="0 0 48 48"><path d="M24 4 Q38 6 38 27 Q38 43 24 43 Q10 43 10 27 Q10 6 24 4 Z" fill="#fffaf0" stroke="#4a3730" stroke-width="2.6"/><circle cx="19" cy="18" r="4" fill="#ffb4a2"/><circle cx="30" cy="28" r="5" fill="#b8f2e6"/><path d="M16 26 l4 -3 3 4 4 -5 3 4" fill="none" stroke="#4a3730" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <div style="flex:1">
+                <b class="display" style="font-size:17px">Rare egg</b>
+                <div class="meter"><i style="width:78%"></i></div>
+                <span class="muted">Hatches in 22m · tap to warm</span>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <h3><svg class="ico"><use href="#i-gear"/></svg>Settings</h3>
+            <div class="toggle">Walk around <span class="sw"></span></div>
+            <div class="toggle">Quiet hours <span class="sw off"></span></div>
+            <div style="display:flex;gap:8px;margin-top:6px"><button class="btn small lilac">Chatty</button><button class="btn small ghost">Calm</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="palette">
+    <b>palette</b>
+    <span style="background:#fff7ec"></span><span style="background:#ffb4a2"></span><span style="background:#ffe29a"></span>
+    <span style="background:#b8f2e6"></span><span style="background:#d9c8ff"></span><span style="background:#ffc8dd"></span><span style="background:#4a3730"></span>
+  </div>
+  <div class="iconrow">
+    <b class="display" style="margin-right:6px">icons</b>
+    <span><svg class="ico"><use href="#i-wand"/></svg></span><span><svg class="ico"><use href="#i-bowl"/></svg></span><span><svg class="ico"><use href="#i-map"/></svg></span>
+    <span><svg class="ico"><use href="#i-ball"/></svg></span><span><svg class="ico"><use href="#i-pack"/></svg></span><span><svg class="ico"><use href="#i-gear"/></svg></span>
+    <span><svg class="ico"><use href="#i-egg"/></svg></span><span><svg class="ico"><use href="#i-heart"/></svg></span><span><svg class="ico"><use href="#i-star"/></svg></span>
+    <span><svg class="ico"><use href="#i-shelf"/></svg></span><span><svg class="ico"><use href="#i-cookie"/></svg></span><span><svg class="ico"><use href="#i-gem"/></svg></span>
+  </div>
+</div>
+</body>
+</html>

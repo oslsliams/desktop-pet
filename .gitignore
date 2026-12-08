@@ -1,0 +1,8 @@
+node_modules
+dist
+release
+test-files/out
+.env
+.DS_Store
+*.log
+native/bin

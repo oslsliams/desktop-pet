@@ -1,0 +1,199 @@
+// Offline "plain English → trick" reader. No AI, no network: it looks for
+// common phrases ("resize to 1080x1080", "as JPG", "under 8 MB", "move to
+// ~/Pictures/TikTok", "when I press Ctrl+Shift+T") and fills in the trick
+// builder. The user always checks and edits the result before saving.
+import { AUDIO_TYPES, IMAGE_TYPES, Step, Trick, VIDEO_TYPES } from "./trick";
+
+const IMAGES = [...IMAGE_TYPES];
+const VIDEOS = [...VIDEO_TYPES];
+const AUDIO = [...AUDIO_TYPES];
+
+const KNOWN_FOLDERS: Record<string, string> = {
+  downloads: "~/Downloads",
+  desktop: "~/Desktop",
+  documents: "~/Documents",
+  pictures: "~/Pictures",
+  photos: "~/Pictures",
+  movies: "~/Movies",
+  videos: "~/Movies",
+  music: "~/Music",
+};
+
+export interface ParseResult {
+  trick: Trick;
+  /** Human-readable list of what was recognised, for the "I understood…" line. */
+  understood: string[];
+}
+
+type Found = { at: number; step: Step; label: string };
+
+function folderFrom(text: string): string | null {
+  const path = /((?:~|\/)[^\s,;"']+(?:[ ](?![a-z]+\s)[^\s,;"']+)*)/i.exec(text);
+  if (path) return path[1].replace(/[.)]+$/, "");
+  const named = /\bmy\s+([a-z0-9 _-]{1,30}?)\s+folder\b/i.exec(text);
+  if (named) {
+    const word = named[1].trim();
+    return KNOWN_FOLDERS[word.toLowerCase()] ?? `~/Desktop/${word.replace(/\s+/g, " ")}`;
+  }
+  const bare = /\b(?:to|into|in)\s+(downloads|desktop|documents|pictures|photos|movies|videos|music)\b/i.exec(text);
+  return bare ? KNOWN_FOLDERS[bare[1].toLowerCase()] : null;
+}
+
+function hotkeyFrom(s: string): string | null {
+  const m = /\b(?:press|hit|shortcut|hotkey)\s+((?:(?:ctrl|control|cmd|command|shift|alt|option|opt)\s*\+\s*)+[a-z0-9])\b/i.exec(s);
+  if (!m) return null;
+  const parts = m[1].split("+").map((p) => p.trim().toLowerCase());
+  const mapped = parts.map((p) =>
+    ["ctrl", "control", "cmd", "command"].includes(p) ? "CommandOrControl" : p === "shift" ? "Shift" : ["alt", "option", "opt"].includes(p) ? "Alt" : p.toUpperCase(),
+  );
+  return [...new Set(mapped)].join("+");
+}
+
+function fileTypesFrom(s: string): string[] {
+  const types = new Set<string>();
+  if (/\b(photos?|images?|pictures?|pics?|screenshots?)\b/i.test(s)) IMAGES.forEach((t) => types.add(t));
+  if (/\b(videos?|clips?|movies?|recordings?)\b/i.test(s)) VIDEOS.forEach((t) => types.add(t));
+  if (/\b(songs?|audio|music|podcasts?)\b/i.test(s)) AUDIO.forEach((t) => types.add(t));
+  if (/\bpdfs?\b/i.test(s) && !/\b(?:to|as|into)\s+(?:a\s+|one\s+)?pdf\b/i.test(s)) types.add("pdf");
+  // Explicit extensions mentioned as input ("drop HEIC files", "my .mov files")
+  for (const m of s.matchAll(/\b(?:drop|my|the|these|those|any)\s+\.?(png|jpe?g|heic|webp|mp4|mov|mkv|webm|mp3|wav|m4a|pdf)\b/gi)) {
+    types.add(m[1].toLowerCase().replace("jpeg", "jpg"));
+  }
+  return [...types];
+}
+
+export function parseSentence(input: string): ParseResult {
+  const s = input.trim();
+  const found: Found[] = [];
+  const add = (at: number, step: Step, label: string) => found.push({ at, step, label });
+  let m: RegExpExecArray | null;
+
+  // resize: "1080x1080", "1920 by 1080", "square"
+  if ((m = /(\d{2,5})\s*(?:x|×|by)\s*(\d{2,5})/i.exec(s))) {
+    const fit = /\b(crop|fill|square|cover|exactly)\b/i.test(s) || m[1] === m[2] ? "cover" : "inside";
+    add(m.index, { action: "resize", width: +m[1], height: +m[2], fit }, `resize to ${m[1]}×${m[2]}`);
+  } else if ((m = /\bsquare\b/i.exec(s))) {
+    add(m.index, { action: "resize", width: 1080, height: 1080, fit: "cover" }, "make square (1080×1080)");
+  } else if ((m = /\b(?:resize|scale|shrink)\b[^.]*?\b(?:to|at)\s+(\d{2,5})\s*(?:px|pixels)?\s*(wide|width|tall|high|height)?/i.exec(s))) {
+    const tall = /tall|high|height/i.test(m[2] ?? "");
+    add(m.index, { action: "resize", ...(tall ? { height: +m[1] } : { width: +m[1] }), fit: "inside" }, `resize to ${m[1]}px`);
+  }
+
+  // compress: "under 8 MB", "small enough to email", "for discord"
+  if ((m = /\b(compress|shrink|smaller|small enough|reduce|squish|under|below|less than)\b/i.exec(s)) && !/\bshrink\b[^.]*?\bto\s+\d{2,5}\s*(px|pixels)/i.test(s)) {
+    const mb = /(\d+(?:\.\d+)?)\s*(mb|megabytes?|gb)\b/i.exec(s);
+    const targetMB = mb ? +mb[1] * (/gb/i.test(mb[2]) ? 1024 : 1) : /\bemail|e-mail|gmail|outlook\b/i.test(s) ? 20 : /\bdiscord\b/i.test(s) ? 8 : undefined;
+    if (targetMB || /\b(compress|smaller|small enough|reduce|squish)\b/i.test(s)) {
+      add(m.index, { action: "compress", ...(targetMB ? { targetMB } : {}) }, targetMB ? `compress to ${targetMB} MB` : "compress");
+    }
+  }
+
+  // extract audio: "get the mp3 from", "audio out of", "to mp3"
+  if ((m = /\b(?:extract|rip|pull|get|grab|save)\b[^.]*?\b(?:audio|sound|mp3|music)\b|\b(?:to|as|into)\s+(?:an?\s+)?mp3\b/i.exec(s)) && !/\b(picture|image|cover|photo)\b[^.]*\b(video|mp4)\b/i.test(s)) {
+    add(m.index, { action: "extract_audio" }, "pull out the audio as MP3");
+  }
+
+  // audio + image → video
+  if ((m = /\b(song|mp3|audio|music|podcast)\b[^.]*\b(picture|image|cover|photo|art)\b[^.]*\b(video|mp4)\b/i.exec(s))) {
+    add(m.index, { action: "audio_to_video" }, "turn audio + image into a video");
+  }
+
+  // merge pdfs
+  if ((m = /\b(merge|combine|join|stitch)\b/i.exec(s))) add(m.index, { action: "merge_pdf" }, "merge into one PDF");
+
+  // convert: "as JPG", "to png", "into a pdf"
+  if ((m = /\b(?:to|as|into|in)\s+(?:a\s+|one\s+)?\.?(jpe?g|png|webp|pdf)\b(?!\s+files?\s+(?:to|in))/i.exec(s)) && !/\b(merge|combine|join)\b/i.test(s.slice(0, m.index))) {
+    const to = m[1].toLowerCase().replace("jpeg", "jpg") as "jpg" | "png" | "webp" | "pdf";
+    add(m.index, { action: "convert", to }, `convert to ${to.toUpperCase()}`);
+  }
+
+  // rename: quoted pattern, or date/number hints
+  if ((m = /\b(rename|name (?:it|them|the files?)|call (?:it|them))\b/i.exec(s))) {
+    const quoted = /["“]([^"”]{1,60})["”]/.exec(s.slice(m.index));
+    const pattern = quoted
+      ? quoted[1]
+      : /\bdate|today\b/i.test(s.slice(m.index)) ? "{date} {name}" : /\bnumber|count|1, 2|order\b/i.test(s.slice(m.index)) ? "{name} {n}" : "{name}";
+    add(m.index, { action: "rename", pattern: pattern.replace(/[\\/:*?"<>|]/g, "-") }, `rename to “${pattern}”`);
+  }
+
+  // zip
+  if ((m = /\b(zip|compress into an archive|archive)\b/i.exec(s))) {
+    const dated = /\bdate|today\b/i.test(s.slice(m.index));
+    add(m.index, { action: "zip", ...(dated ? { name: "{date}" } : {}) }, dated ? "zip, named with today's date" : "zip them up");
+  }
+
+  // move / copy into a folder
+  if ((m = /\b(copy|duplicate|back ?up)\b/i.exec(s))) {
+    const folder = folderFrom(s.slice(m.index));
+    if (folder) add(m.index, { action: "copy", folder }, `copy into ${folder}`);
+  }
+  if ((m = /\b(move|put|save|send|drop them|file them|stash)\b/i.exec(s))) {
+    const folder = folderFrom(s.slice(m.index));
+    if (folder && !found.some((f) => f.step.action === "copy" && f.step.folder === folder)) add(m.index + 0.5, { action: "move", folder }, `move into ${folder}`);
+  }
+
+  // "zip them and name it with the date" names the zip, not each file.
+  if (found.some((f) => f.step.action === "zip")) {
+    const i = found.findIndex((f) => f.step.action === "rename");
+    if (i >= 0 && !/["“”]/.test(s)) found.splice(i, 1);
+  }
+  found.sort((a, b) => a.at - b.at);
+  // Moving/copying should happen after the file has been made, so keep them last.
+  const steps = [...found.filter((f) => f.step.action !== "move" && f.step.action !== "copy"), ...found.filter((f) => f.step.action === "copy" || f.step.action === "move")];
+
+  const keys = hotkeyFrom(s);
+  let fileTypes = fileTypesFrom(s);
+  if (!fileTypes.length) {
+    const acts = new Set(steps.map((f) => f.step.action));
+    if (acts.has("resize") || acts.has("convert")) fileTypes = IMAGES;
+    else if (acts.has("extract_audio")) fileTypes = VIDEOS;
+    else if (acts.has("merge_pdf")) fileTypes = ["pdf"];
+    else if (acts.has("audio_to_video")) fileTypes = [...AUDIO, ...IMAGES];
+    else if (acts.has("compress")) fileTypes = [...IMAGES, ...VIDEOS];
+  }
+
+  const trigger: Trick["trigger"] = keys
+    ? { type: "hotkey", keys, ...(fileTypes.length ? { fileTypes } : {}) }
+    : { type: "drop", fileTypes: fileTypes.length ? fileTypes : ["png", "jpg"] };
+
+  const name = nameFor(steps.map((f) => f.step));
+  const understood = [
+    keys ? `when you press ${keys}` : fileTypes.length ? `when you drop ${describeTypes(fileTypes)}` : "",
+    ...steps.map((f) => f.label),
+  ].filter(Boolean);
+
+  return { trick: { name, trigger, steps: steps.map((f) => f.step) }, understood };
+}
+
+export function describeTypes(types: string[]): string {
+  const has = (group: string[]) => group.every((t) => types.includes(t));
+  const parts: string[] = [];
+  const rest = new Set(types);
+  for (const [label, group] of [["images", IMAGES], ["videos", VIDEOS], ["audio", AUDIO]] as const) {
+    if (has(group as unknown as string[])) {
+      parts.push(label);
+      (group as readonly string[]).forEach((t) => rest.delete(t));
+    }
+  }
+  parts.push(...[...rest].map((t) => t.toUpperCase()));
+  return parts.join(", ");
+}
+
+export function nameFor(steps: Step[]): string {
+  if (!steps.length) return "My trick";
+  const word = (st: Step): string => {
+    switch (st.action) {
+      case "resize": return st.width && st.height ? `${st.width}×${st.height}` : "Resize";
+      case "convert": return `To ${st.to.toUpperCase()}`;
+      case "compress": return st.targetMB ? `≤${st.targetMB} MB` : "Compress";
+      case "merge_pdf": return "Merge PDFs";
+      case "extract_audio": return "Get MP3";
+      case "audio_to_video": return "Make video";
+      case "rename": return "Rename";
+      case "move": return `→ ${st.folder.split(/[\\/]/).pop()}`;
+      case "copy": return `Copy → ${st.folder.split(/[\\/]/).pop()}`;
+      case "zip": return "Zip";
+    }
+  };
+  return steps.map(word).join(" · ").slice(0, 60);
+}
