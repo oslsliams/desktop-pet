@@ -10,6 +10,7 @@ The pet is now whoever you make: no built-in character, no extra skins, no side 
 - **Removed the games:** Snack Catch, fetch (and the ball window), chase the cursor, and hide and seek, plus their achievements and the Play menu. Picking him up and throwing him stays: he catches ledges and rolls out of landings.
 - All animations stay, including the runner moves.
 - No more confused face after a hard landing: he rolls out of it.
+- **Downloads:** the first public release, on GitHub Releases: a `.dmg` for Macs with Apple silicon and an `.exe` installer for Windows, built automatically by GitHub Actions.
 
 ## 0.9.0: The window runner
 
