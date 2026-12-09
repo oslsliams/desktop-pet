@@ -9,9 +9,10 @@ import { zoneArtSvg } from "../../shared/icons";
 import { Icon } from "./Icon";
 import { dayKey } from "../../shared/progress";
 
-type Tab = "explore" | "tummy" | "snacks";
+type Tab = "explore" | "journal" | "tummy" | "snacks";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "explore", label: "Explore", icon: "map" },
+  { id: "journal", label: "Journal", icon: "pencil" },
   { id: "tummy", label: "Tummy", icon: "bowl" },
   { id: "snacks", label: "Snacks", icon: "sniff" },
 ];
@@ -168,6 +169,8 @@ export function World() {
         </>
       )}
 
+      {tab === "journal" && <Journal name={d.name} />}
+
       {tab === "tummy" && (
         <section>
           <h2><Icon name="bowl" size={24} /> Tummy</h2>
@@ -253,5 +256,76 @@ export function World() {
         </section>
       )}
     </main>
+  );
+}
+
+interface JournalData {
+  entries: { day: string; text: string }[];
+  moments: { day: string; text: string }[];
+  bond: { level: number; name: string; next: string | null };
+  today: { runs: number; jumps: number; ledges: number; flips: number; longestJump: number; chats: number; minutes: number };
+  best: { jump: number; day: string };
+  totals: { runs: number; ledges: number; flips: number; days: number };
+  you: string;
+}
+
+/** Bond, today's numbers, things they remember, and the daily journal. */
+function Journal({ name }: { name: string }) {
+  const [j, setJ] = useState<JournalData | null>(null);
+  const [you, setYou] = useState("");
+  useEffect(() => {
+    api.journalGet().then((x: JournalData) => (setJ(x), setYou(x.you)));
+  }, []);
+  if (!j) return <section>Loading…</section>;
+  const t = j.today;
+  return (
+    <section className="journal">
+      <div className="bond-card">
+        <div>
+          <span className="muted small">You and {name}</span>
+          <h2>{j.bond.name}</h2>
+          <div className="bond-dots" aria-label={`Bond level ${j.bond.level + 1} of 4`}>
+            {[0, 1, 2, 3].map((i) => <span key={i} className={i <= j.bond.level ? "on" : ""} />)}
+          </div>
+          <p className="muted small">{j.bond.next ? `Talk now and then to become ${j.bond.next}.` : "As close as it gets."}</p>
+        </div>
+        <label className="field you-field">
+          <span>What should {name} call you?</span>
+          <input value={you} maxLength={30} placeholder="you" onChange={(e) => setYou(e.target.value)} onBlur={() => api.setYou(you)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+        </label>
+      </div>
+
+      <h2>Today so far</h2>
+      <div className="stat-row">
+        <div><strong>{t.runs}</strong><span>runs</span></div>
+        <div><strong>{t.ledges}</strong><span>ledge catches</span></div>
+        <div><strong>{t.flips}</strong><span>flips</span></div>
+        <div><strong>{t.longestJump}</strong><span>longest jump (px)</span></div>
+        <div><strong>{j.best.jump}</strong><span>best ever (px)</span></div>
+      </div>
+
+      {j.moments.length > 0 && (
+        <>
+          <h2>Things {name} remembers</h2>
+          <ul className="moments">
+            {j.moments.slice(0, 8).map((m, i) => <li key={i}><span className="muted small">{m.day}</span> {m.text}</li>)}
+          </ul>
+        </>
+      )}
+
+      <h2>Journal</h2>
+      {j.entries.length === 0 ? (
+        <p className="muted">Nothing yet. {name} writes a short entry about each day, starting tomorrow.</p>
+      ) : (
+        <div className="entries">
+          {j.entries.map((e) => (
+            <article key={e.day} className="entry">
+              <span className="muted small">{e.day}</span>
+              <p>{e.text}</p>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

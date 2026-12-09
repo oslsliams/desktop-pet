@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./Icon";
 import {
-  ANIMS, AnimName, AvatarConfig, BASE_AVATAR, CLOTH_COLORS, EYE_COLORS, HAIR_COLORS, OPTIONS, PART_COUNT, SKIN_TONES, STYLES,
+  ANIMS, AnimName, AvatarConfig, BASE_AVATAR, CLOTH_COLORS, EYE_COLORS, HAIR_COLORS, NATURAL_HAT, OPTIONS, PART_COUNT, SKIN_TONES, STYLES,
   Style, avatarFrameSvg, randomAvatar, sanitizeAvatar,
 } from "../../shared/avatar";
 
@@ -59,15 +59,19 @@ const LAYOUT: Record<Tab, Section[]> = {
   ],
   head: [
     { slot: "head", label: "On the head" },
+    { label: "Hat colour", color: "hatColor", colors: CLOTH_COLORS },
     { slot: "headExtra", label: "Clips, goggles & masks" },
+    { label: "Accent colour (shared: clips, scarf, bags, wings, bows, held items)", color: "accentColor", colors: CLOTH_COLORS },
   ],
   acc: [
+    { label: "Accent colour (shared: clips, scarf, bags, wings, bows, held items)", color: "accentColor", colors: CLOTH_COLORS },
     { slot: "face", label: "Eyewear & face masks" },
     { slot: "earrings", label: "Earrings" },
     { slot: "neck", label: "Neck" },
     { slot: "back", label: "Back, wings & tails" },
   ],
   fun: [
+    { label: "Accent colour (shared: clips, scarf, bags, wings, bows, held items)", color: "accentColor", colors: CLOTH_COLORS },
     { slot: "held", label: "Holding" },
     { slot: "buddy", label: "Floating buddy" },
     { slot: "aura", label: "Aura" },
@@ -90,6 +94,12 @@ function Swatches({ label, colors, value, onPick }: { label: string; colors: str
   );
 }
 
+/** The animations worth previewing, with friendly names (the rest are runner internals). */
+const PREVIEW_ANIMS: [AnimName, string][] = [
+  ["idle", "Idle"], ["walk", "Walk"], ["run", "Run"], ["wave", "Wave"], ["happy", "Happy"], ["dance", "Dance"], ["laugh", "Laugh"], ["love", "Love"],
+  ["think", "Think"], ["talk", "Talk"], ["stretch", "Stretch"], ["sneeze", "Sneeze"], ["dizzy", "Dizzy"], ["snap", "Photo"], ["sleep", "Sleep"], ["climb", "Climb"],
+];
+
 /** The animated preview. It owns its own frame timer so the rest of the screen doesn't redraw 8×/second. */
 function Preview({ cfg }: { cfg: AvatarConfig }) {
   const [anim, setAnim] = useState<AnimName>("idle");
@@ -105,8 +115,8 @@ function Preview({ cfg }: { cfg: AvatarConfig }) {
     <>
       <div className="stage" dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="chips center">
-        {(Object.keys(ANIMS) as AnimName[]).map((a) => (
-          <button key={a} className={`chip ${a === anim ? "on" : ""}`} onClick={() => setAnim(a)}>{a}</button>
+        {PREVIEW_ANIMS.map(([a, label]) => (
+          <button key={a} className={`chip ${a === anim ? "on" : ""}`} onClick={() => setAnim(a)}>{label}</button>
         ))}
       </div>
     </>
@@ -134,7 +144,37 @@ export function Customize() {
     setCfg(next);
     setSaved(false);
   };
-  const set = <K extends keyof AvatarConfig>(k: K, v: AvatarConfig[K]) => commit({ ...cfg, [k]: v });
+  const set = <K extends keyof AvatarConfig>(k: K, v: AvatarConfig[K]) =>
+    // Picking a hat with a natural colour (bear, frog, crown…) starts it in that colour; recolour it after.
+    commit({ ...cfg, [k]: v, ...(k === "head" && NATURAL_HAT[v as string] ? { hatColor: NATURAL_HAT[v as string] } : {}) });
+
+  // ---- wardrobe (saved looks), outfit-only re-roll and shareable look codes
+  const [looks, setLooks] = useState<{ id: string; name: string; config: AvatarConfig }[]>([]);
+  const [lookName, setLookName] = useState("");
+  const [code, setCode] = useState("");
+  const [codeMsg, setCodeMsg] = useState("");
+  useEffect(() => void api.looksList().then(setLooks), []);
+  const rerollOutfit = () => {
+    const r = randomAvatar(style ?? undefined);
+    // Keep who they are (skin, hair, face, name); change what they wear.
+    const keep: (keyof AvatarConfig)[] = ["name", "skin", "hairStyle", "hairColor", "hairDye", "hairColor2", "ahoge", "brows", "eyeStyle", "eyeColor", "heterochromia", "eyeColor2", "eyeliner", "mouth", "blushStyle", "faceMark"];
+    commit({ ...r, ...Object.fromEntries(keep.map((k) => [k, cfg[k]])) } as AvatarConfig);
+  };
+  const copyCode = async () => {
+    const text = "PET1:" + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+    await navigator.clipboard.writeText(text);
+    setCodeMsg("Look code copied. Paste it to a friend.");
+  };
+  const applyCode = () => {
+    try {
+      const raw = JSON.parse(decodeURIComponent(escape(atob(code.trim().replace(/^PET1:/, "")))));
+      commit(sanitizeAvatar(raw)); // only known parts and plain colours get through
+      setCode("");
+      setCodeMsg("Look loaded. Press “Use this character” to wear it.");
+    } catch {
+      setCodeMsg("That doesn't look like a look code.");
+    }
+  };
   const undo = () => {
     if (!history.length) return;
     setFuture((f) => [cfg, ...f]);
@@ -167,10 +207,12 @@ export function Customize() {
   // Searching looks across every tab.
   const sections: Section[] = q ? Object.values(LAYOUT).flat().filter((s) => s.slot) : LAYOUT[tab];
 
-  const optionsFor = (slot: Slot) =>
-    (OPTIONS[slot] as readonly { id: string; label: string; tags?: readonly string[] }[]).filter(
-      (o) => (!style || o.id === "none" || o.id === cfg[slot] || o.tags?.includes(style)) && (!q || o.label.toLowerCase().includes(q)),
-    );
+  const optionsFor = (slot: Slot) => {
+    const all = OPTIONS[slot] as readonly { id: string; label: string; tags?: readonly string[] }[];
+    // A slot with nothing tagged for this style shows everything instead of an empty row.
+    const styled = style && all.some((o) => o.tags?.includes(style)) ? style : null;
+    return all.filter((o) => (!styled || o.id === "none" || o.id === cfg[slot] || o.tags?.includes(styled)) && (!q || o.label.toLowerCase().includes(q)));
+  };
 
   return (
     <main className="creator">
@@ -207,7 +249,41 @@ export function Customize() {
           </button>
           <button className="secondary" onClick={() => commit({ ...BASE_AVATAR, name: cfg.name })} title="Back to the plain base">Start over</button>
         </div>
+        <div className="row">
+          <button className="secondary" onClick={rerollOutfit} title="New clothes and accessories, same face and hair">
+            <Icon name="dice" size={18} /> Re-roll outfit only
+          </button>
+        </div>
         <p className="muted small">{PART_COUNT}+ parts to mix. Tip: pick a style, roll until you like it, then tweak.</p>
+
+        <div className="field wardrobe">
+          <span>Wardrobe <small className="muted">switch from the right-click menu → Outfits</small></span>
+          <div className="looks">
+            {looks.map((l) => (
+              <div key={l.id} className="look">
+                <button className="look-thumb" title={`Load “${l.name}” into the editor`} onClick={() => commit(sanitizeAvatar(l.config))} dangerouslySetInnerHTML={{ __html: avatarFrameSvg(sanitizeAvatar(l.config), "idle", 0) }} />
+                <span className="small">{l.name}</span>
+                <button className="look-x" aria-label={`Delete ${l.name}`} onClick={async () => setLooks(await api.looksDelete(l.id))}>×</button>
+              </div>
+            ))}
+          </div>
+          <div className="row">
+            <input value={lookName} maxLength={30} placeholder="Name this look (e.g. Cozy Sunday)" onChange={(e) => setLookName(e.target.value)} aria-label="Look name" />
+            <button className="secondary" disabled={looks.length >= 12} onClick={async () => (setLooks(await api.looksSave(sanitizeAvatar(cfg), lookName)), setLookName(""))}>
+              Save look
+            </button>
+          </div>
+        </div>
+
+        <div className="field">
+          <span>Share a look</span>
+          <div className="row">
+            <button className="secondary" onClick={copyCode}>Copy look code</button>
+            <input value={code} placeholder="Paste a look code…" onChange={(e) => setCode(e.target.value)} aria-label="Look code" />
+            <button className="secondary" disabled={!code.trim()} onClick={applyCode}>Load</button>
+          </div>
+          {codeMsg && <p className="muted small">{codeMsg}</p>}
+        </div>
       </div>
 
       <div className="creator-options">

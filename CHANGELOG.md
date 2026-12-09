@@ -1,5 +1,116 @@
 # Changelog
 
+## 0.13.0: He knows what you're up to, a logo, updates
+
+### What you're doing
+- Kile notices what you're doing and comments on it: YouTube, Netflix, TikTok, Reddit, GitHub pull requests, Google Docs, studying on Quizlet, an Amazon cart, email, AI chats, games, and desktop apps like VS Code, Spotify, Figma or Word.
+- He reads hints from the page title (a tutorial, a music video, an error message, a full inbox) and keeps track of how long you've been at something ("Been scrolling a while. Water break?").
+- In chat he knows too: ask "what am I doing?", or "any tips?" while you're on a cooking video.
+- He's on by default. Turn it off in Settings with "Comment on what I'm doing".
+- **Privacy:** he only reads the site, never page contents. URLs and titles are turned into a category straight away and never saved, logged or sent. He skips private/incognito windows and banking, health, login and dating sites, and stays quiet during calls (Meet, Zoom, Teams on the web too).
+- **Cost:** he only looks while you're at the computer, at most every 45 s, and on a Mac only when a browser is in front. A Mac asks once per browser ("Desktop Pet wants to control Google Chrome").
+
+### Logo
+- New app icon: Kile peeking over the edge of a window. Concepts and source are in `docs/logo/`.
+
+### Updates from the app
+- Right-click → **Check for updates…**, or Settings → Check for updates. The app checks once a day automatically, and you can turn that off.
+- Mac downloads the new version, swaps it in and restarts. Windows runs the installer silently and restarts.
+- Every download is checked against GitHub's checksum.
+
+### Windows fixes
+- Kile now has a taskbar button, so you can always find him.
+- He comes straight back after Win+D / "Show desktop", a taskbar click, or another app taking "always on top".
+- A quick check every 5 s puts him back if Windows hides him or he ends up off-screen after a monitor or scaling change.
+- The tray icon is never blank, and double-clicking it shows him.
+- Notifications now work on Windows (app ID set).
+
+## 0.12.0: Chat, a bigger kit, screenshot skills
+
+Research basis: VPet's 200+ animations and many ways to interact; Shimeji and Desktop Goose reacting to *your* desktop rather than running a loop; Valve's rule-based dialogue (Elan Ruskin, GDC 2012), where how often lines repeat matters as much as what they say; and Clippy's lesson: never interrupt at the wrong moment.
+
+- **Double-click to chat.** Double-click your character to open the chat (the shelf moved to its badge and the right-click menu). A single click now waits a beat so it never fights a double-click.
+- **Eight new animations:** thinking (hand on chin, thought dots fill in while the AI answers), talking, love (hearts, when petted or complimented), stretch, sneeze (wind-up, achoo, recover), laugh, dizzy (stars circling, after you shake them or fling them hard) and a camera snap (when a screenshot skill runs). Stretch, sneeze and the odd dance now happen on their own between runs. Your character's sprite sheet updates itself on first launch.
+- **About 90 new lines of dialogue:**
+  - Reactions to petting, dizziness, stretching, sneezing and the chat opening.
+  - More everyday chatter for each personality.
+  - Mornings, Mondays and weekends.
+  - Lines about what you're doing, judged only by the front app's name: coding, music, browsing, design, writing, games, email.
+  - A few hints ("double-click me to chat", "teach me a skill").
+- **Quiet during calls.** No unprompted chatter while Zoom, FaceTime, Teams, Webex, Discord or Meet is in front.
+- **Screenshot skills.** New trigger, *When I take a screenshot*, and a new step, *Copy to clipboard*. "When I take a screenshot, copy it to my clipboard" now works as one sentence (and as a one-click template). The screenshot folder is watched with the system's file events, with no polling, and only while such a skill is switched on. The pet captures nothing itself.
+- **Teach a Trick templates.** One click for: screenshot → clipboard, screenshot → small JPG on clipboard, file screenshots into a folder, make it emailable, video → MP3.
+- **Pocket brain extras:** jokes, compliments and "dance".
+- **Hats can be recoloured.** Hats, ears, hoods and horns now have their own *Hat colour* (they used to share the accent colour, and some had a fixed colour). The accent colour (scarf, bags, wings, bows, clips) also gets its own picker. Existing characters keep their look.
+- **Two new styles and about 38 trending pieces** (research: TikTok's coquette, preppy, indie and Y2K trends; Roblox's top accessories and auras):
+  - Coquette and Preppy styles.
+  - Hats: earmuffs, holiday hat, crown, mushroom hat, sun visor, cowboy hat.
+  - Clips: twin bows, pearl clips, silk head scarf.
+  - Tops: quarter-zip, barn jacket, bow blouse, rugby shirt, bomber.
+  - Prints: argyle, gingham, leopard, cherries.
+  - Bottoms: baggy jeans, jorts, tennis skirt.
+  - Shoes: Mary Janes, clogs, retro trainers.
+  - Necklaces: ribbon choker, bead necklace, pearls with bow.
+  - Bags: bag with a plush charm, book tote, tennis racket.
+  - Held items: iced matcha, giant tumbler, digicam.
+  - Buddies: kitty, puppy, bunny.
+  - Auras: twinkling stars, little rain cloud, floating bows.
+- **Wardrobe.** Save up to 12 looks in the Character Creator and switch between them from the right-click menu → *Outfits*.
+- **Re-roll outfit only:** new clothes, same face and hair.
+- **Look codes:** copy your look as a code and paste a friend's.
+- **Outfit of the day** (right-click → Outfits, with 2 or more saved looks): wears a different saved look each new day.
+- **Playtest fixes:**
+  - From two AI testers:
+    - Coquette and Preppy no longer show empty sections.
+    - Random looks are friendlier.
+    - One clearly labelled accent colour.
+    - Friendly animation names in the preview.
+    - "How do I teach you a skill?" opens Teach a Trick.
+  - QA:
+    - Screenshot skills that save a file can no longer trigger themselves in a loop.
+    - Screenshot skills respect their file types.
+    - Reminders explain their limits.
+    - Dates and phone numbers aren't treated as sums.
+    - "Call me later" isn't taken as a name, and names can use any alphabet.
+    - The chat recovers from a stuck or crashed AI helper.
+    - Wider meeting-app detection.
+- **Reminders and timers in chat:** "remind me in 20 min to stretch", "remind me to drink water in 1 hour", "set a timer for 5 min". He waves and you get a notification.
+- Measured over 2 minutes with all of this on: **2.4% CPU** while active, same as before.
+
+### Chat
+
+- **Chat with your character.** Right-click → *Chat…* (or ⌘⌥K), or double-click them, opens a small chat window. Ask anything, or tell them what to do.
+- **Two brains, both on your computer.** No internet, no API key, no account.
+  - **Pocket brain** (Mac and Windows): instant answers for commands ("follow me", "take a nap", "do a flip", "open your journal"), questions about them and you ("what's my name", "best jump", "are we friends"), "call me …", time, date and maths ("15% of 80", "2 plus 2 times 3").
+  - **Big brain** (Mac with Apple Intelligence on): everything else goes to Apple's on-device language model, which ships with macOS 26. Answers stream in, in your character's voice, and they remember the conversation until you press *New chat*.
+- **Light on your laptop.** The model runs on the Mac's Neural Engine: about a quarter of a second of CPU per answer. The helper only starts when you chat and quits itself after 4 idle minutes. Running costs when you're not chatting are unchanged.
+- The small model can get facts wrong; the chat window says so.
+
+## 0.11.0: Talk, point, remember
+
+Research basis: Animal Crossing's hidden friendship score (daily contact and talking raise it, it never punishes you, higher levels unlock dialogue); "accept / reject / deflect" reply design (three options, each doing exactly what it implies, because choices without a visible effect erode trust); companion memory as a few flags and callbacks that also forget.
+
+- **Quick-reply conversations.** Click your character (or now and then they'll start one) and pick one of three replies. Replies do what they say: "Show me" makes them run a line, "Not now" makes them sit, "Pick a spot" lets you send them somewhere. 18 conversations, some for late nights, mornings, busy desktops, coming back after a long break, or remembering your favourite app.
+- **Bond.** A hidden score grows a little every day you talk (capped, so it can't be farmed). Four levels: Strangers, Buddies, Crew, Best friends. Each level unlocks deeper conversations. Your level shows in the new Journal tab.
+- **Point and direct.** Right-click → *Send me somewhere…* (or ⌘⌥G) shows a see-through overlay with your windows outlined. Click a window to land on it (by a chain of jumps if needed), a big window to climb its side, or empty space to run there.
+- **Follow me.** Right-click → *Follow me*: they chase your cursor across your windows for a minute, or until you stop moving.
+- **Memory.** They remember records (longest jump), totals, your favourite app (by window owner name only, never titles or contents, and it fades over time), and when you usually show up. You'll hear about it: "You're late today.", "New longest jump: 612 pixels."
+- **Daily journal.** Each new day they write a short entry about yesterday (runs, ledge catches, flips, longest jump, how long you were around, how often you talked). Read it in *World → Journal*, where you can also tell them what to call you.
+- An open conversation is never interrupted by other remarks.
+- **Performance:** the runner was far too busy (back-to-back climbs) and the scarf redrew constantly: 29% CPU while active. Now he takes a breather after each stunt, climbs at 30 fps, and the scarf is drawn as a few moved pieces, updated 15 times a second, stopping once still. Measured: about **8% CPU while active, 2% while resting or asleep**. Memory is saved at most once a minute and only when something changed; the overlay only exists while you pick a spot.
+- **Dragging fixed:** he could stay stuck to the cursor after you let go (the release went to the app underneath when the cursor slipped off him mid-drag). The window now keeps catching the mouse while he's held, and letting go anywhere always drops him.
+- **Double-clicking with an empty shelf** shows a 6-second hint instead of opening a panel that never closed.
+- **More performance work:**
+  - The save file was re-read and parsed from disk on every settings read, many times per movement frame. It's now kept in memory.
+  - Jumps and falls run at 30 fps (two physics steps per frame, identical arcs).
+  - Climbs run at 20 fps.
+  - Sprite animations are capped at 10 fps, and the idle breath runs at 2.5 fps.
+  - The scarf stays still while he's on a wall.
+  - Longer breathers between stunts.
+  - On windows he can't stand on, climbs are short and punchy, ending in a wall-jump.
+  - Measured over 2 minutes: **about 4.7% CPU while active, 2.6% while standing still.** Roughly 2% of that is Electron's own fixed cost.
+- Developer flags: `--open=talk|direct|journal`, `--debug-awake` (ignore your idle time while measuring).
+
 ## 0.10.0: Your own runner
 
 The pet is now whoever you make: no built-in character, no extra skins, no side games. Just your runner and the desktop.

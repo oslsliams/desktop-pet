@@ -29,6 +29,10 @@ export interface Ctx {
   moved: { from: string; to: string }[];
   /** Aborts long work (ffmpeg) when the user cancels. */
   signal?: AbortSignal;
+  /** Provided by the app: puts a file on the system clipboard (must run before workDir is removed). */
+  toClipboard?: (file: string) => Promise<void>;
+  /** Set by the clipboard step. */
+  copied?: string;
 }
 
 export type Action<S> = (items: Item[], step: S, ctx: Ctx) => Promise<Item[]>;

@@ -26,11 +26,14 @@ interface S {
   launchAtLogin: boolean;
   hideDockIcon: boolean;
   showTray: boolean;
+  watchActivity: boolean;
+  checkUpdates: boolean;
 }
 interface State {
   settings: S;
   tricks: SavedTrick[];
   version: string;
+  update?: string | null;
   userData: string;
 }
 
@@ -148,6 +151,7 @@ export function Settings() {
           <span>Fall asleep after {s.sleepAfterMin} min without attention</span>
           <input type="range" min={1} max={30} step={1} value={s.sleepAfterMin} onChange={(e) => update({ sleepAfterMin: Number(e.target.value) })} />
         </label>
+        <Toggle label="Comment on what I'm doing" hint="looks at the app or website name only; nothing is saved" checked={s.watchActivity} onChange={(v) => update({ watchActivity: v })} />
         <Toggle label="Quiet hours" hint="no chatter or suggestions" checked={s.quietHours.enabled} onChange={(v) => update({ quietHours: { ...s.quietHours, enabled: v } })} />
         {s.quietHours.enabled && (
           <div className="row">
@@ -272,7 +276,13 @@ export function Settings() {
           <button className="secondary" onClick={() => api.openDataFolder()}>Open data folder</button>
           <button className="secondary danger" onClick={async () => (await api.resetSettings()) && (flash("Settings reset."), load())}>Reset settings</button>
         </div>
-        <p className="muted small">Version {st.version}</p>
+        <p className="muted small">Version {st.version}{st.update ? ` · ${st.update} is available` : ""}</p>
+        <Toggle label="Check for updates" hint="once a day, from GitHub" checked={s.checkUpdates} onChange={(v) => update({ checkUpdates: v })} />
+        <div className="row">
+          {st.update
+            ? <button onClick={() => api.updateNow()}>Update to {st.update}</button>
+            : <button className="secondary" onClick={async () => { await api.updateCheck(); load(); }}>Check for updates</button>}
+        </div>
       </section>
     </main>
   );

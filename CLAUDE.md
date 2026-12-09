@@ -30,7 +30,10 @@ Screenshot search, clipboard memory, trick store, accounts, payments, mobile.
 * sharp for images (HEIC input via `heic-convert`)
 * pdf-lib for merging PDFs and images → PDF
 * electron-store for settings and saved tricks
-* No AI or network calls: the app is fully offline and free to use. Speech lines are built in (`src/main/speech.ts`).
+* No network calls: the app is fully offline and free to use. Speech lines are built in (`src/main/speech.ts`).
+* Updates (decided 2026-12-09, the one network exception): `src/main/updater.ts` asks GitHub's public releases API for the latest version once a day (Settings toggle), and downloads the installer only when the user says yes, checked against GitHub's SHA-256 digest. Nothing about the user is sent.
+* What you're doing (on by default, Settings toggle): `src/shared/activity.ts` turns the front app or browser tab (Mac: AppleScript, only for the browser in front; Windows: foreground window title) into a category. URLs and titles are never saved, logged or sent; private, money, health and login pages are skipped.
+* Chat (decided 2026-12-08, an exception to "no AI"): the pocket brain (`src/shared/pocket.ts`) answers commands and simple questions; everything else goes to Apple's on-device model through `native/brain.swift` (Mac only, started on demand, quits after 4 idle minutes). Never bundle a model or call an API.
 * Packaging: electron-builder (Mac .dmg, Windows .exe)
 
 ## Trick format
@@ -48,7 +51,7 @@ Tricks are JSON that fits this schema, built only from the allowed actions. Neve
 }
 ```
 
-Allowed actions for 0.1: `convert`, `resize`, `compress`, `merge_pdf`, `extract_audio`, `audio_to_video`, `rename` (pattern with {date}, {name}, {n}), `move`, `copy`, `zip`. Trigger types for 0.1: `drop`, `hotkey`. (`schedule` comes later.)
+Allowed actions: `convert`, `resize`, `compress`, `merge_pdf`, `extract_audio`, `audio_to_video`, `rename` (pattern with {date}, {name}, {n}), `move`, `copy`, `zip`, `clipboard` (added 0.12). Trigger types: `drop`, `hotkey`, `screenshot` (added 0.12: watches the OS screenshot folder; never captures the screen itself). (`schedule` comes later.)
 
 ## Safety rules (important)
 * Never delete or overwrite user files. Outputs get new names (e.g. `photo (converted).jpg`).

@@ -17,7 +17,7 @@ export interface PlayHost {
   onBigLanding: (impact: number) => void;
   savePosition: (x: number, y: number) => void;
   /** Moments worth a line of dialogue ("thrown", "ride", "dangle", …). */
-  onEvent: (event: string, data?: Record<string, number>) => void;
+  onEvent: (event: string, data?: Record<string, number | string>) => void;
   isLateNight: () => boolean;
   /** Battery saver: calmer behaviour and a slower loop while standing around. */
   saver: () => boolean;
@@ -30,10 +30,10 @@ export interface PlayHost {
  * most of the time he's sitting or idling, so the loop slows right down then.
  * (Each timer firing wakes the CPU, which is what costs battery.)
  */
-export const TICK = { smooth: 16, walking: 33, still: 250, stillSaver: 500, asleep: 1000, paused: 2000 } as const;
+export const TICK = { smooth: 16, walking: 33, climb: 50, still: 400, stillSaver: 500, asleep: 1000, paused: 2000 } as const;
 
 /** Idle behaviours (each maps to an animation of the same name). */
-type ActKind = "sit" | "dangle" | "climb" | "wave" | "yawn" | "dance" | "look" | "surprised"
+type ActKind = "sit" | "dangle" | "climb" | "wave" | "yawn" | "dance" | "look" | "surprised" | "stretch" | "sneeze" | "dizzy"
   | "route" | "ledge" | "land" | "roll" | "perch";
 interface Act {
   kind: ActKind;
@@ -53,24 +53,32 @@ interface Act {
   win?: number;
 }
 /** Short reactions that end on their own even when he can't wander. */
-const TIMED: ActKind[] = ["land", "roll", "look", "wave", "surprised"];
+const TIMED: ActKind[] = ["land", "roll", "look", "wave", "surprised", "stretch", "sneeze", "dizzy", "dance"];
 
 
 export class PlayController {
   private body: Body;
-  private windows: (Rect & { id: number })[] = [];
+  private windows: (Rect & { id: number; app?: string })[] = [];
+  /** Sent somewhere by you (point and direct): the surfaces still to reach, then the spot. */
+  private directed: { hops: number[]; finalX: number; finalSurf: number; then?: Act; until: number; retries: number; quiet: boolean } | null = null;
+  /** Follow-me: chase your cursor across windows for a while. */
+  private follow: { until: number; lastPlan: number; lastCursor: { x: number; y: number }; stillSince: number } | null = null;
   private helper: ChildProcess | null = null;
   private timer: NodeJS.Timeout | null = null;
   /** Screen locked / Mac asleep: do nothing at all. */
   paused = false;
   private helperStopped = false;
   private substeps = 1;
+  private cursor = { x: 0, y: 0 };
+  private cursorAt = 0;
+  /** Where we last put the pet window, so we don't have to ask the window server every frame. */
+  private winPos: { x: number; y: number; at: number } | null = null;
   private displayCache: Rect[] | null = null;
   private surfaceCache: { windows: unknown; areas: Rect[]; surfaces: Surface[] } | null = null;
   mode: Mode = "idle";
   private facing: 1 | -1 = 1;
   private lastSent = "";
-  private grab: { dx: number; dy: number; samples: { x: number; y: number; t: number }[] } | null = null;
+  private grab: { dx: number; dy: number; samples: { x: number; y: number; t: number }[]; shakes?: number; dir?: number } | null = null;
   private wander = { dir: 0, until: 0, next: Date.now() + 4000 };
   private lastSave = 0;
   asleep = false;
@@ -126,10 +134,18 @@ export class PlayController {
     if (this.paused || !pet || pet.isDestroyed() || !pet.isVisible() || this.mode === "away") return TICK.paused;
     const b = this.body;
     this.substeps = 1;
-    // Held, flying or climbing: full 60 fps so it stays smooth.
     const k = this.act?.kind;
-    if (this.grab || b.state !== "ground" || k === "climb" || k === "ledge" || k === "roll" || k === "land" || (k === "route" && this.act!.phase !== "run")) return TICK.smooth;
-    const walking = this.moving || this.wander.dir !== 0 || this.mode !== "idle" || k === "route"
+    // Being held follows your hand: full 60 fps.
+    if (this.grab) return TICK.smooth;
+    // Climbing is slow and steady: 30 fps (climbTick moves twice as far per frame).
+    if (k === "climb" && this.act!.phase !== "walk") return TICK.climb;
+    // Jumps, falls, rolls and landings: 30 fps with two physics steps per frame, so the arcs
+    // (and the jump solver's exact landings) are the same as at 60 fps, for half the window moves.
+    if (b.state !== "ground" || k === "ledge" || k === "roll" || k === "land" || (k === "route" && this.act!.phase !== "run")) {
+      this.substeps = 2;
+      return TICK.walking;
+    }
+    const walking = this.moving || this.wander.dir !== 0 || this.mode !== "idle" || k === "route" || !!this.directed || !!this.follow
       || ((k === "dangle" || k === "perch") && this.act!.edgeX !== undefined && Math.abs(b.x - this.act!.edgeX) > 2);
     if (walking) {
       this.substeps = 2;
@@ -204,14 +220,27 @@ export class PlayController {
     if (!pet.isVisible()) return;
     const surfaces = this.surfaces();
     const areas = this.areas();
-    const cursor = screen.getCursorScreenPoint();
     const b = this.body;
     const now = Date.now();
+    // Asking macOS for the cursor costs a round trip: every frame only while held or following.
+    if (this.grab || this.follow || now - this.cursorAt > 200) {
+      this.cursor = screen.getCursorScreenPoint();
+      this.cursorAt = now;
+    }
+    const cursor = this.cursor;
 
     if (this.grab) {
       const { w, footFromTop } = this.host.petSize();
       b.x = cursor.x - this.grab.dx + w / 2;
       b.y = cursor.y - this.grab.dy + footFromTop;
+      const last = this.grab.samples[this.grab.samples.length - 1];
+      const dx = cursor.x - last.x;
+      // Shaking him side to side: count sharp changes of direction.
+      if (Math.abs(dx) > 18) {
+        const dir = dx > 0 ? 1 : -1;
+        if (this.grab.dir && dir !== this.grab.dir) this.grab.shakes = (this.grab.shakes ?? 0) + 1;
+        this.grab.dir = dir;
+      }
       this.grab.samples.push({ x: cursor.x, y: cursor.y, t: now });
       if (this.grab.samples.length > 12) this.grab.samples.shift();
     } else if (this.act?.kind === "climb" && this.act.phase !== "walk") {
@@ -227,6 +256,7 @@ export class PlayController {
         if (ev.landed !== undefined) {
           this.host.send("pet:land", { impact: ev.landed });
           const planned = this.act?.kind === "route" && this.act.phase === "air";
+          if (planned && !this.directed) this.restAfterStunt(now);
           const onTarget = planned && b.on === this.act!.surf;
           if (ev.landed > 15) {
             // Big drop: roll out of it and carry the speed.
@@ -235,8 +265,8 @@ export class PlayController {
             this.host.onBigLanding(ev.landed);
           } else {
             this.act = ev.landed > 3 ? { kind: "land", until: now + 220 } : null;
-            if (onTarget) this.host.onEvent("stick");
-            else if (!planned && b.state === "ground" && (b.on ?? -1) >= 0 && ev.landed > 6) this.host.onEvent("landed-window");
+            if (onTarget) this.host.onEvent("stick", { app: this.appOf(b.on) });
+            else if (!planned && b.state === "ground" && (b.on ?? -1) >= 0 && ev.landed > 6) this.host.onEvent("landed-window", { app: this.appOf(b.on) });
           }
         }
         if (b.state === "air" && this.tryLedge(surfaces, now)) break;
@@ -260,6 +290,11 @@ export class PlayController {
     }
 
     if (this.act && TIMED.includes(this.act.kind) && now > this.act.until) this.act = null;
+    // Shaken or flung hard: dizzy once he's back on his feet.
+    if (this.dizzyPending && !this.grab && b.state === "ground") {
+      this.dizzyPending = false;
+      this.startAct("dizzy", 2600);
+    }
     void areas;
     if (!(this.act?.kind === "climb" && this.act.phase !== "walk")) this.place(pet);
 
@@ -293,6 +328,7 @@ export class PlayController {
   }
 
   private moving = false;
+  private dizzyPending = false;
   /** Sprinting (route run-up) rather than strolling. */
   private running = false;
 
@@ -306,7 +342,10 @@ export class PlayController {
     let target: number | null = null;
     let speed = this.host.walkSpeed();
 
-    if (this.mode === "idle" && this.host.canWander() && !this.asleep) {
+    if (this.follow) this.followTick(cursor, now);
+    if (this.directed) {
+      target = this.directTick(surfaces, now);
+    } else if (this.mode === "idle" && this.host.canWander() && !this.asleep) {
       target = this.idleBrain(surface, cursor, now);
     }
 
@@ -376,7 +415,7 @@ export class PlayController {
     }
 
     if (now < this.wander.next) return null;
-    this.wander.next = now + (this.host.saver() ? 7000 + Math.random() * 11000 : 3500 + Math.random() * 6500);
+    this.wander.next = now + (this.host.saver() ? 14_000 + Math.random() * 14_000 : 9000 + Math.random() * 10_000);
     const area = screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }).workArea;
     const nearWall: "left" | "right" | null = b.x - area.x < 280 ? "left" : area.x + area.width - b.x < 280 ? "right" : null;
     const onWindow = !!surface && surface.id >= 0 && surface.x2 - surface.x1 > 160;
@@ -385,8 +424,10 @@ export class PlayController {
     // He's a runner: most of the time he's running lines across your windows.
     const highest = onWindow && this.isHighest(surface!);
     const options: [string, number][] = [
-      ["route", calm ? 12 : 36], ["walk", calm ? 8 : 10], ["sit", calm ? 24 : 6], ["look", 10], ["yawn", late ? 10 : calm ? 4 : 1],
-      ["perch", highest ? 18 : onWindow ? 4 : 0], ["dangle", onWindow ? 8 : 0], ["climb", calm ? 2 : nearWall ? 9 : 6],
+      ["route", calm ? 10 : 30], ["walk", calm ? 8 : 10], ["sit", calm ? 24 : 6], ["look", 10], ["yawn", late ? 10 : calm ? 4 : 1],
+      // Little fidgets so standing around never looks frozen (cheap: just a few frames each).
+      ["stretch", calm ? 4 : 3], ["sneeze", 0.8], ["dance", late ? 0.5 : 1.5],
+      ["perch", highest ? 18 : onWindow ? 4 : 0], ["dangle", onWindow ? 8 : 0], ["climb", calm ? 1 : nearWall ? 6 : 3],
     ];
     const total = options.reduce((n, [, w]) => n + w, 0);
     let r = Math.random() * total;
@@ -396,13 +437,15 @@ export class PlayController {
       case "route": {
         const plan = surface ? this.planRoute(this.surfaces(), surface) : null;
         // No window tops to jump between (big windows up against the menu bar): run up a window's side instead.
-        const wall = plan || !surface ? null : this.findWall(surface);
+        const wall = plan || !surface || Math.random() > 0.35 ? null : this.findWall(surface);
         if (plan) {
           this.act = plan;
-          this.wander.next = now + 1200 + Math.random() * 2500; // keep the flow going between lines
+          this.wander.next = now + 9000 + Math.random() * 8000; // a stunt, then a breather
           this.host.onEvent("route");
         } else if (wall) {
           this.act = wall;
+        } else if (Math.random() < 0.6) {
+          this.startAct(Math.random() < 0.5 ? "look" : "sit", 4000 + Math.random() * 6000); // nothing to run: scout instead
         } else {
           this.wander.dir = Math.random() < 0.5 ? -1 : 1;
           this.wander.until = now + 1200 + Math.random() * 2000;
@@ -433,7 +476,7 @@ export class PlayController {
         break;
       }
       default:
-        this.startAct(choice as ActKind, choice === "sit" ? 6000 + Math.random() * 9000 : choice === "look" ? 2600 : choice === "yawn" ? 1800 : 3200);
+        this.startAct(choice as ActKind, choice === "sit" ? 6000 + Math.random() * 9000 : choice === "look" ? 2600 : choice === "yawn" ? 1800 : choice === "stretch" ? 2600 : choice === "sneeze" ? 1100 : 3200);
     }
     return null;
   }
@@ -458,24 +501,235 @@ export class PlayController {
       .map((s) => ({ s, score: (cur.y - s.y) * 0.6 - Math.abs((s.x1 + s.x2) / 2 - b.x) * 0.3 + Math.random() * 260 }))
       .sort((p, q) => q.score - p.score);
     for (const { s } of candidates.slice(0, 6)) {
-      const centre = (s.x1 + s.x2) / 2;
-      const dir: 1 | -1 = centre >= b.x ? 1 : -1;
-      const inset = Math.min(70, (s.x2 - s.x1) / 2);
       // Higher windows: sometimes come up just short and catch the ledge (the cool way up).
-      const ledge = s.id >= 0 && s.y < cur.y - 60 && Math.random() < 0.4;
-      const aim = ledge
-        ? { x: dir > 0 ? s.x1 - 10 : s.x2 + 10, y: s.y + this.reach() }
-        : { x: dir > 0 ? s.x1 + inset : s.x2 - inset, y: s.y };
-      let takeoffX = aim.x - dir * (130 + Math.random() * 90);
-      // Never take off from right under the target (he'd jump up through it).
-      if (s.y < cur.y && takeoffX > s.x1 - 30 && takeoffX < s.x2 + 30) takeoffX = dir > 0 ? s.x1 - 60 : s.x2 + 60;
-      takeoffX = Math.min(cur.x2 - 14, Math.max(cur.x1 + 14, takeoffX));
-      if (Math.abs(aim.x - takeoffX) < 20) continue;
-      const clearance = 30 + Math.random() * 40;
-      if (!solveJump({ x: takeoffX, y: cur.y }, aim, clearance)) continue;
-      return { kind: "route", until: Date.now() + 12_000, phase: "run", surf: s.id, takeoffX, aim, clearance };
+      const act = this.hopAct(cur, s, { ledge: s.id >= 0 && s.y < cur.y - 60 && Math.random() < 0.4, random: true });
+      if (act) return act;
     }
     return null;
+  }
+
+  /**
+   * One jump from the surface he's on to another one. `aimX` lands at a specific spot;
+   * `ledge` aims just short so he catches the edge. Null if he can't make it.
+   */
+  private hopAct(cur: Surface, s: Surface, o: { ledge?: boolean; aimX?: number; random?: boolean; from?: number } = {}): Act | null {
+    const from = o.from ?? this.body.x;
+    const centre = (s.x1 + s.x2) / 2;
+    const dir: 1 | -1 = (o.aimX ?? centre) >= from ? 1 : -1;
+    const inset = Math.min(70, (s.x2 - s.x1) / 2);
+    const aim = o.ledge
+      ? { x: dir > 0 ? s.x1 - 10 : s.x2 + 10, y: s.y + this.reach() }
+      : { x: o.aimX !== undefined ? Math.min(s.x2 - 16, Math.max(s.x1 + 16, o.aimX)) : dir > 0 ? s.x1 + inset : s.x2 - inset, y: s.y };
+    let takeoffX = aim.x - dir * (o.random ? 130 + Math.random() * 90 : 170);
+    // Never take off from right under the target (he'd jump up through it).
+    if (s.y < cur.y && takeoffX > s.x1 - 30 && takeoffX < s.x2 + 30) takeoffX = dir > 0 ? s.x1 - 60 : s.x2 + 60;
+    takeoffX = Math.min(cur.x2 - 14, Math.max(cur.x1 + 14, takeoffX));
+    if (Math.abs(aim.x - takeoffX) < 20) return null;
+    const clearance = o.random ? 30 + Math.random() * 40 : 45;
+    if (!solveJump({ x: takeoffX, y: cur.y }, aim, clearance)) return null;
+    return { kind: "route", until: Date.now() + 12_000, phase: "run", surf: s.id, takeoffX, aim, clearance };
+  }
+
+  // ------------------------------------------------------------ point and direct
+
+  /** App that owns a window id (for memory: "spent most of the day on Chrome"). */
+  appOf(id: number | null | undefined): string {
+    if (id === null || id === undefined || id < 0) return "the desktop";
+    return this.windows.find((w) => w.id === id)?.app || "a window";
+  }
+
+  /** Window rectangles (front to back) and which ones he can stand on, for the direct-mode overlay. */
+  snapshot() {
+    const standable = new Set(this.surfaces().map((s) => s.id));
+    return this.windows.map((w) => ({ x: w.x, y: w.y, w: w.w, h: w.h, app: w.app ?? "", standable: standable.has(w.id) }));
+  }
+
+  /**
+   * Shortest chain of jumps from one surface to another (breadth-first over the windows on
+   * screen; at most a couple of dozen surfaces, so this is cheap and only runs when asked).
+   */
+  private findPath(surfaces: Surface[], fromId: number, toId: number): number[] | null {
+    if (fromId === toId) return [];
+    const byId = new Map(surfaces.map((s) => [s.id, s]));
+    const prev = new Map<number, number>();
+    const queue = [fromId];
+    const seen = new Set([fromId]);
+    while (queue.length) {
+      const id = queue.shift()!;
+      const cur = byId.get(id)!;
+      for (const s of surfaces) {
+        if (seen.has(s.id) || s.x2 - s.x1 < 60) continue;
+        const startX = (cur.x1 + cur.x2) / 2;
+        if (!this.hopAct(cur, s, { from: startX })) continue;
+        seen.add(s.id);
+        prev.set(s.id, id);
+        if (s.id === toId) {
+          const path = [toId];
+          let p = id;
+          while (p !== fromId) {
+            path.unshift(p);
+            p = prev.get(p)!;
+          }
+          return path;
+        }
+        queue.push(s.id);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Run to a point on screen: onto the window you clicked (by a chain of jumps if needed),
+   * up the side of a window he can't stand on, or along the floor.
+   */
+  goTo(x: number, y: number, quiet = false): boolean {
+    this.kick();
+    const b = this.body;
+    const surfaces = this.surfaces();
+    const win = this.windows.find((w) => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h);
+    const area = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea;
+    const floor = surfaces.find((s) => s.id < 0 && x >= s.x1 && x <= s.x2) ?? surfaces.find((s) => s.id < 0);
+    let target: Surface | undefined;
+    let finalX = x;
+    let then: Act | undefined;
+    if (win) {
+      target = surfaces.find((s) => s.id === win.id);
+      if (!target) {
+        // Can't stand on top of it (it's up against the menu bar): run to its side and climb it.
+        const side = x - win.x < win.x + win.w - x ? "right" : "left"; // wall on his right = window's left edge
+        const wallX = side === "right" ? win.x : win.x + win.w;
+        if (wallX <= area.x + 30 || wallX >= area.x + area.width - 30) return false;
+        target = floor;
+        finalX = side === "right" ? wallX - 22 : wallX + 22;
+        const topY = Math.max(win.y + this.reach() - 50 * this.host.scale(), area.y + 110);
+        then = { kind: "climb", until: Date.now() + 60_000, side, phase: "walk", wallX, win: win.id, topY };
+      }
+    } else {
+      target = floor;
+    }
+    if (!target) return false;
+    const fromId = b.state === "ground" && b.on !== null ? b.on : null;
+    const hops = fromId === null ? [] : this.findPath(surfaces, fromId, target.id);
+    if (hops === null) return false;
+    this.directed = { hops, finalX: Math.min(target.x2 - 16, Math.max(target.x1 + 16, finalX)), finalSurf: target.id, then, until: Date.now() + 40_000, retries: 0, quiet };
+    this.act = null;
+    this.wander.dir = 0;
+    this.asleep = false;
+    return true;
+  }
+
+  /** Follow-me: chase your cursor across windows for `ms` (stops if you click him or go still). */
+  startFollow(ms = 60_000) {
+    this.kick();
+    const c = screen.getCursorScreenPoint();
+    this.follow = { until: Date.now() + ms, lastPlan: 0, lastCursor: c, stillSince: Date.now() };
+    this.asleep = false;
+  }
+
+  stopFollow() {
+    this.follow = null;
+  }
+
+  /** Quick-reply effects: start a run, sit, perch or climb right now. */
+  doNow(kind: "run" | "sit" | "perch" | "climb"): boolean {
+    this.kick();
+    const b = this.body;
+    if (b.state !== "ground" || this.grab) return false;
+    const surface = this.surfaces().find((s) => s.id === b.on);
+    if (!surface) return false;
+    this.directed = null;
+    this.asleep = false;
+    if (kind === "run") {
+      const act = this.planRoute(this.surfaces(), surface) ?? this.findWall(surface);
+      if (act) this.act = act;
+      return !!act;
+    }
+    if (kind === "climb") {
+      const wall = this.findWall(surface);
+      if (wall) this.act = wall;
+      return !!wall;
+    }
+    if (kind === "perch" && surface.id >= 0) {
+      const goRight = Math.abs(surface.x2 - b.x) < Math.abs(b.x - surface.x1);
+      this.act = { kind: "perch", until: Date.now() + 12_000, edgeX: goRight ? surface.x2 - 14 : surface.x1 + 14 };
+      this.facing = goRight ? -1 : 1;
+      return true;
+    }
+    this.act = { kind: "sit", until: Date.now() + 15_000 };
+    this.wander.dir = 0;
+    return true;
+  }
+
+  /** Where he's been sent, one hop at a time. Returns an x to run to, or null. */
+  private directTick(surfaces: Surface[], now: number): number | null {
+    const d = this.directed!;
+    const b = this.body;
+    if (now > d.until) {
+      this.directed = null;
+      this.host.onEvent("direct-fail");
+      return null;
+    }
+    if (this.act?.kind === "route") return this.routeTick(this.act, now);
+    const cur = surfaces.find((s) => s.id === b.on);
+    if (!cur) return null;
+    // Reached the next surface on the path.
+    if (d.hops.length && d.hops[0] === cur.id) d.hops.shift();
+    if (!d.hops.length && cur.id !== d.finalSurf) {
+      // Missed (a window moved, or he landed somewhere else): find a new way, a few times.
+      const again = d.retries < 3 ? this.findPath(surfaces, cur.id, d.finalSurf) : null;
+      if (!again) {
+        this.directed = null;
+        this.host.onEvent("direct-fail");
+        return null;
+      }
+      d.hops = again;
+      d.retries += 1;
+    }
+    if (d.hops.length) {
+      const next = surfaces.find((s) => s.id === d.hops[0]);
+      const last = d.hops.length === 1;
+      const act = next ? this.hopAct(cur, next, { aimX: last ? d.finalX : undefined }) : null;
+      if (!act) {
+        d.hops = []; // replan next frame
+        d.retries += 1;
+        return null;
+      }
+      this.act = act;
+      return this.routeTick(act, now);
+    }
+    // On the right surface: run to the spot.
+    if (Math.abs(b.x - d.finalX) > 3) {
+      this.running = true;
+      return d.finalX;
+    }
+    this.directed = null;
+    if (d.then) this.act = d.then;
+    else this.act = { kind: "look", until: now + 1200 };
+    if (!d.quiet) this.host.onEvent("arrived");
+    return null;
+  }
+
+  /** Follow-me: every so often, re-aim at wherever the cursor is now. */
+  private followTick(cursor: { x: number; y: number }, now: number) {
+    const f = this.follow!;
+    if (now > f.until) {
+      this.follow = null;
+      this.host.onEvent("follow-end");
+      return;
+    }
+    if (Math.hypot(cursor.x - f.lastCursor.x, cursor.y - f.lastCursor.y) > 30) {
+      f.lastCursor = cursor;
+      f.stillSince = now;
+    } else if (now - f.stillSince > 8000 && !this.directed) {
+      this.follow = null;
+      this.host.onEvent("follow-end");
+      return;
+    }
+    if (now - f.lastPlan < 1200 || this.act?.kind === "route") return;
+    f.lastPlan = now;
+    const b = this.body;
+    const near = Math.abs(cursor.x - b.x) < 120 && Math.abs(cursor.y - b.y) < 160;
+    if (!near) this.goTo(cursor.x, cursor.y + 40, true);
   }
 
   /** Run-up, crouch, launch. The flight itself is plain physics. */
@@ -502,6 +756,7 @@ export class PlayController {
         this.act = null;
         return null;
       }
+      const fromApp = this.appOf(b.on);
       b.state = "air";
       b.on = null;
       b.vx = plan.vx;
@@ -509,7 +764,7 @@ export class PlayController {
       act.phase = "air";
       act.until = now + 6000;
       this.facing = plan.vx >= 0 ? 1 : -1;
-      this.host.onEvent("jump");
+      this.host.onEvent("jump", { dist: Math.round(Math.abs(act.aim!.x - b.x)), from: fromApp, app: this.appOf(act.surf) });
     }
     return null;
   }
@@ -561,8 +816,18 @@ export class PlayController {
       b.onX1 = s.x1;
       b.vx = b.vy = 0;
       this.act = { kind: "land", until: now + 200 };
-      this.host.onEvent("mantle");
+      this.host.onEvent("mantle", { app: this.appOf(s.id) });
+      if (!this.directed) this.restAfterStunt(now);
     }
+  }
+
+  /**
+   * Bursts of action with rests in between: after a stunt (a run, a climb, a flip) he takes
+   * a breather before the next one. Looks more natural, and lets the loop slow right down.
+   */
+  private restAfterStunt(now: number) {
+    const rest = this.host.saver() ? 18_000 + Math.random() * 18_000 : 12_000 + Math.random() * 12_000;
+    this.wander.next = Math.max(this.wander.next, now + rest);
   }
 
   private startAct(kind: ActKind, ms: number) {
@@ -597,8 +862,13 @@ export class PlayController {
     if (!options.length) return null;
     const { wl } = options[Math.floor(Math.random() * options.length)];
     const k = this.host.scale();
-    // Window walls: climb to the top corner. Screen edges: a random height.
-    const topY = wl.win !== undefined ? Math.max(wl.top + this.reach() - 50 * k, area.y + 110) : wl.top;
+    // A window he can stand on: climb to the top corner and pull up. Anything else (a big window
+    // up against the menu bar, a screen edge): a short, punchy climb, then a wall-jump with a flip.
+    // Short climbs look better and keep moving time (and battery use) down.
+    const standable = wl.win !== undefined && this.surfaces().some((s) => s.id === wl.win);
+    const startY = b.y - 50 * k;
+    const shortTop = Math.max(startY - (250 + Math.random() * 250) * k, area.y + 110);
+    const topY = standable ? Math.max(wl.top + this.reach() - 50 * k, area.y + 110) : Math.max(shortTop, wl.top + 60 * k);
     return { kind: "climb", until: Date.now() + 60_000, side: wl.side, phase: "walk", wallX: wl.x, win: wl.win, topY };
   }
 
@@ -610,7 +880,7 @@ export class PlayController {
     const k = this.host.scale();
     const away: 1 | -1 = act.side === "left" ? 1 : -1;
     if (act.phase === "up") {
-      act.climbY -= 2.6;
+      act.climbY -= 7.8; // per 50 ms frame (same speed as 1.3 px per 8 ms)
       if (act.climbY <= act.topY) {
         // Top corner of a window he can stand on: grab the edge and pull up.
         const s = act.win !== undefined ? this.surfaces().find((x) => x.id === act.win) : undefined;
@@ -632,6 +902,7 @@ export class PlayController {
       this.facing = away;
       this.act = { kind: "roll", until: now + 520 };
       this.host.onEvent("walljump");
+      this.restAfterStunt(now);
       return;
     }
     // Place the window so his (rotated) feet are against the wall.
@@ -675,8 +946,16 @@ export class PlayController {
     // `| 0` also turns -0 (from Math.round(-0.3) at the left screen edge) into 0: Electron rejects -0.
     x |= 0;
     y |= 0;
-    const [cx, cy] = pet.getPosition();
-    if (cx !== x || cy !== y) pet.setPosition(x, y);
+    const now = Date.now();
+    if (!this.winPos || now - this.winPos.at > 1000) {
+      const [cx, cy] = pet.getPosition();
+      this.winPos = { x: cx, y: cy, at: now };
+    }
+    if (this.winPos.x !== x || this.winPos.y !== y) {
+      pet.setPosition(x, y);
+      this.winPos.x = x;
+      this.winPos.y = y;
+    }
     return true;
   }
 
@@ -690,8 +969,11 @@ export class PlayController {
     const [x, y] = pet.getPosition();
     this.grab = { dx: c.x - x, dy: c.y - y, samples: [{ x: c.x, y: c.y, t: Date.now() }] };
     this.body.state = "held";
+    this.dizzyPending = false;
     this.wander.dir = 0;
     this.act = null;
+    this.directed = null;
+    this.follow = null;
     this.host.onEvent("grabbed");
   }
 
@@ -699,6 +981,7 @@ export class PlayController {
     this.kick();
     if (!this.grab) return;
     const v = throwVelocity(this.grab.samples, Date.now());
+    if ((this.grab.shakes ?? 0) >= 4 || Math.hypot(v.vx, v.vy) > 30) this.dizzyPending = true;
     this.grab = null;
     this.body.state = "air";
     this.body.on = null;
@@ -724,6 +1007,16 @@ export class PlayController {
     this.kick();
     if (this.mode !== "idle" || this.body.state !== "ground" || this.grab) return;
     this.act = { kind, until: Date.now() + ms };
+  }
+
+  /** Being held by you right now (the window must keep catching the mouse until you let go). */
+  isHeld() {
+    return !!this.grab;
+  }
+
+  /** The app in front (owner name only), for chatter about what you're up to. */
+  frontApp(): string {
+    return this.windows[0]?.app ?? "";
   }
 
   /** How many app windows are on screen (for chatter like "so many windows!"). */

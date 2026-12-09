@@ -33,6 +33,8 @@ export interface Settings {
   ignoredSuggestions: string[]; // suggestion kinds the user said "never" to
   lastTargetMB: number;
   notifyLongTasks: boolean;
+  /** Each new day, put on one of the saved looks at random. */
+  outfitOfDay: boolean;
   // focus
   focusMinutes: number;
   breakMinutes: number;
@@ -40,6 +42,10 @@ export interface Settings {
   launchAtLogin: boolean;
   hideDockIcon: boolean;
   showTray: boolean;
+  /** Comment on what you're doing (front app / browser tab category). */
+  watchActivity: boolean;
+  /** Check GitHub for a newer version once a day. */
+  checkUpdates: boolean;
   hat: string | null;
 }
 
@@ -92,14 +98,18 @@ interface Schema {
   shelf: string[];
   recent: RecentResult[];
   avatar: AvatarConfig | null;
+  /** Saved looks (the wardrobe), newest first. */
+  looks: { id: string; name: string; config: AvatarConfig; savedAt: string }[];
   tummy: Tummy;
   world: World;
+  /** The pet's memory of you, bond score and journal (see shared/bond.ts). */
+  bond: unknown;
 }
 
 const home = os.homedir();
 export const DEFAULT_SETTINGS: Settings = {
   petName: "Buddy",
-  skin: "kile",
+  skin: "my-character",
   personality: "sarcastic",
   allowedFolders: [path.join(home, "Downloads"), path.join(home, "Desktop"), path.join(home, "Pictures"), path.join(home, "Documents")],
   position: null,
@@ -119,11 +129,14 @@ export const DEFAULT_SETTINGS: Settings = {
   ignoredSuggestions: [],
   lastTargetMB: 10,
   notifyLongTasks: true,
+  outfitOfDay: false,
   focusMinutes: 25,
   breakMinutes: 5,
   launchAtLogin: false,
   hideDockIcon: false,
   showTray: true,
+  watchActivity: true,
+  checkUpdates: true,
   hat: null,
 };
 const DEFAULT_PROGRESS: Progress = {
@@ -142,33 +155,47 @@ const DEFAULT_PROGRESS: Progress = {
 
 const store = new Store<Schema>({
   name: "desktop-pet",
+  // Keep the save in memory. Without this, every read opened and parsed the whole file from disk,
+  // and the movement loop reads settings many times per frame (hundreds of disk reads a second).
+  cache: true,
   defaults: {
-    settings: DEFAULT_SETTINGS, tricks: [], progress: DEFAULT_PROGRESS, shelf: [], recent: [], avatar: null,
+    settings: DEFAULT_SETTINGS, tricks: [], progress: DEFAULT_PROGRESS, shelf: [], recent: [], avatar: null, looks: [],
     tummy: { entries: [], fullness: 30, updatedAt: Date.now(), digestDays: 14 },
     world: { expedition: null, postcards: [] },
+    bond: null,
   },
 });
 
+/**
+ * Cached reads are frozen objects shared with the cache, so hand out copies: callers change
+ * what they read (progress, world, tummy) before saving it back.
+ */
+const read = <K extends keyof Schema>(key: K): Schema[K] => structuredClone(store.get(key));
+
+// Settings are read constantly (every movement frame) and change rarely: keep a merged copy.
+let settingsMemo: Settings | null = null;
 // Older saves may miss newer fields: merge over the defaults.
-export const getSettings = (): Settings => ({ ...DEFAULT_SETTINGS, ...store.get("settings") });
+export const getSettings = (): Settings => ({ ...(settingsMemo ??= { ...DEFAULT_SETTINGS, ...read("settings") }) });
 export function updateSettings(patch: Partial<Settings>): Settings {
   const next = { ...getSettings(), ...patch };
   store.set("settings", next);
+  settingsMemo = null;
   return next;
 }
 export function resetSettings(): Settings {
   const keep = getSettings();
   store.set("settings", { ...DEFAULT_SETTINGS, position: keep.position });
+  settingsMemo = null;
   return getSettings();
 }
 
 export const getProgress = (): Progress => {
-  const p = store.get("progress");
+  const p = read("progress");
   return { ...DEFAULT_PROGRESS, ...p, stats: { ...DEFAULT_PROGRESS.stats, ...p.stats }, streak: { ...DEFAULT_PROGRESS.streak, ...p.streak } };
 };
 export const setProgress = (p: Progress) => store.set("progress", p);
 
-export const getTricks = (): SavedTrick[] => store.get("tricks");
+export const getTricks = (): SavedTrick[] => read("tricks");
 const setTricks = (t: SavedTrick[]) => store.set("tricks", t);
 export function saveTrick(trick: Trick): SavedTrick {
   const saved: SavedTrick = { ...trick, id: randomUUID(), createdAt: new Date().toISOString(), runs: 0 };
@@ -182,10 +209,10 @@ export function deleteTrick(id: string): void {
   setTricks(getTricks().filter((t) => t.id !== id));
 }
 
-export const getShelf = (): string[] => store.get("shelf");
+export const getShelf = (): string[] => read("shelf");
 export const setShelf = (s: string[]) => store.set("shelf", [...new Set(s)].slice(0, 50));
 
-export const getRecent = (): RecentResult[] => store.get("recent");
+export const getRecent = (): RecentResult[] => read("recent");
 export function addRecent(r: RecentResult) {
   store.set("recent", [r, ...getRecent()].slice(0, 15));
 }
@@ -205,10 +232,14 @@ export function importAll(data: { settings?: Partial<Settings>; tricks?: SavedTr
   if (data.progress && typeof data.progress.xp === "number") setProgress({ ...getProgress(), ...data.progress });
 }
 
-export const getAvatar = (): AvatarConfig | null => store.get("avatar");
+export const getAvatar = (): AvatarConfig | null => read("avatar");
 export const setAvatar = (a: AvatarConfig) => store.set("avatar", a);
+export const getLooks = (): Schema["looks"] => read("looks") ?? [];
+export const setLooks = (l: Schema["looks"]) => store.set("looks", l.slice(0, 12));
 
-export const getTummy = (): Tummy => ({ entries: [], fullness: 30, updatedAt: Date.now(), digestDays: 14, ...(store.get("tummy") as Partial<Tummy>) });
+export const getTummy = (): Tummy => ({ entries: [], fullness: 30, updatedAt: Date.now(), digestDays: 14, ...(read("tummy") as Partial<Tummy>) });
 export const setTummy = (t: Tummy) => store.set("tummy", t);
-export const getWorld = (): World => ({ expedition: null, postcards: [], ...(store.get("world") as Partial<World>) });
+export const getWorld = (): World => ({ expedition: null, postcards: [], ...(read("world") as Partial<World>) });
 export const setWorld = (w: World) => store.set("world", w);
+export const getBondRaw = (): unknown => read("bond");
+export const setBondRaw = (b: unknown) => store.set("bond", b);

@@ -80,10 +80,10 @@ export function parseSentence(input: string): ParseResult {
   }
 
   // compress: "under 8 MB", "small enough to email", "for discord"
-  if ((m = /\b(compress|shrink|smaller|small enough|reduce|squish|under|below|less than)\b/i.exec(s)) && !/\bshrink\b[^.]*?\bto\s+\d{2,5}\s*(px|pixels)/i.test(s)) {
+  if ((m = /\b(compress(?:ed|ing)?|shrink|smaller|small enough|reduce|squish|under|below|less than)\b/i.exec(s)) && !/\bshrink\b[^.]*?\bto\s+\d{2,5}\s*(px|pixels)/i.test(s)) {
     const mb = /(\d+(?:\.\d+)?)\s*(mb|megabytes?|gb)\b/i.exec(s);
     const targetMB = mb ? +mb[1] * (/gb/i.test(mb[2]) ? 1024 : 1) : /\bemail|e-mail|gmail|outlook\b/i.test(s) ? 20 : /\bdiscord\b/i.test(s) ? 8 : undefined;
-    if (targetMB || /\b(compress|smaller|small enough|reduce|squish)\b/i.test(s)) {
+    if (targetMB || /\b(compress(?:ed|ing)?|smaller|small enough|reduce|squish)\b/i.test(s)) {
       add(m.index, { action: "compress", ...(targetMB ? { targetMB } : {}) }, targetMB ? `compress to ${targetMB} MB` : "compress");
     }
   }
@@ -110,10 +110,19 @@ export function parseSentence(input: string): ParseResult {
   // rename: quoted pattern, or date/number hints
   if ((m = /\b(rename|name (?:it|them|the files?)|call (?:it|them))\b/i.exec(s))) {
     const quoted = /["“]([^"”]{1,60})["”]/.exec(s.slice(m.index));
+    // An unquoted pattern written with the placeholders: "rename it to {date}-{n}"
+    const braces = /((?:[\w-]*\{(?:date|name|n)\}[\w-]*[ _-]?)+)/i.exec(s.slice(m.index));
     const pattern = quoted
       ? quoted[1]
+      : braces
+      ? braces[1].trim()
       : /\bdate|today\b/i.test(s.slice(m.index)) ? "{date} {name}" : /\bnumber|count|1, 2|order\b/i.test(s.slice(m.index)) ? "{name} {n}" : "{name}";
     add(m.index, { action: "rename", pattern: pattern.replace(/[\\/:*?"<>|]/g, "-") }, `rename to “${pattern}”`);
+  }
+
+  // clipboard: "copy it to my clipboard", "put it on the clipboard"
+  if ((m = /\b(?:copy|put|paste|add|send|save)\b[^.]*?\b(?:to|on|onto|in|into)\s+(?:the\s+|my\s+)?clipboard\b|\bclipboard\b/i.exec(s))) {
+    add(m.index + 1000, { action: "clipboard" }, "copy it to the clipboard");
   }
 
   // zip
@@ -123,7 +132,7 @@ export function parseSentence(input: string): ParseResult {
   }
 
   // move / copy into a folder
-  if ((m = /\b(copy|duplicate|back ?up)\b/i.exec(s))) {
+  if ((m = /\b(copy|duplicate|back ?up)\b(?![^.]*\bclipboard\b)/i.exec(s))) {
     const folder = folderFrom(s.slice(m.index));
     if (folder) add(m.index, { action: "copy", folder }, `copy into ${folder}`);
   }
@@ -142,6 +151,8 @@ export function parseSentence(input: string): ParseResult {
   const steps = [...found.filter((f) => f.step.action !== "move" && f.step.action !== "copy"), ...found.filter((f) => f.step.action === "copy" || f.step.action === "move")];
 
   const keys = hotkeyFrom(s);
+  // "when I take a screenshot", "every screenshot", "screenshots I take"
+  const onScreenshot = !keys && /\b(?:take|took|taking|make|snap|grab|capture)s?\s+(?:a\s+|an?y\s+)?(?:screenshot|screen ?shot|screen capture)s?\b|\b(?:every|each|new|any)\s+screen ?shots?\b|\bscreen ?shots?\s+(?:i|that i)\s+take\b|\bwhen(?:ever)?\s+i\s+screen ?shot\b|\bif\s+i\s+screen ?shot\b/i.test(s);
   let fileTypes = fileTypesFrom(s);
   if (!fileTypes.length) {
     const acts = new Set(steps.map((f) => f.step.action));
@@ -154,11 +165,13 @@ export function parseSentence(input: string): ParseResult {
 
   const trigger: Trick["trigger"] = keys
     ? { type: "hotkey", keys, ...(fileTypes.length ? { fileTypes } : {}) }
-    : { type: "drop", fileTypes: fileTypes.length ? fileTypes : ["png", "jpg"] };
+    : onScreenshot
+      ? { type: "screenshot" }
+      : { type: "drop", fileTypes: fileTypes.length ? fileTypes : ["png", "jpg"] };
 
   const name = nameFor(steps.map((f) => f.step));
   const understood = [
-    keys ? `when you press ${keys}` : fileTypes.length ? `when you drop ${describeTypes(fileTypes)}` : "",
+    keys ? `when you press ${keys}` : onScreenshot ? "when you take a screenshot" : fileTypes.length ? `when you drop ${describeTypes(fileTypes)}` : "",
     ...steps.map((f) => f.label),
   ].filter(Boolean);
 
@@ -193,6 +206,7 @@ export function nameFor(steps: Step[]): string {
       case "move": return `→ ${st.folder.split(/[\\/]/).pop()}`;
       case "copy": return `Copy → ${st.folder.split(/[\\/]/).pop()}`;
       case "zip": return "Zip";
+      case "clipboard": return "Copy to clipboard";
     }
   };
   return steps.map(word).join(" · ").slice(0, 60);

@@ -7,6 +7,7 @@ import { parseSentence, nameFor } from "../../shared/parse";
 import { AUDIO_TYPES, IMAGE_TYPES, VIDEO_TYPES, describeStep, describeTrigger, type Step, type Trick } from "../../shared/trick";
 
 const EXAMPLES = [
+  "When I take a screenshot, copy it to my clipboard",
   "When I drop photos, make them 1080x1080, save as JPG in ~/Pictures/TikTok",
   "Shrink videos to 8 MB for Discord",
   "When I press Ctrl+Shift+Z, zip the files and name it with today's date",
@@ -30,6 +31,16 @@ const ACTIONS: { action: Step["action"]; label: string; make: () => Step }[] = [
   { action: "zip", label: "Zip", make: () => ({ action: "zip" }) },
   { action: "move", label: "Move to folder", make: () => ({ action: "move", folder: "~/Desktop" }) },
   { action: "copy", label: "Copy to folder", make: () => ({ action: "copy", folder: "~/Desktop" }) },
+  { action: "clipboard", label: "Copy to clipboard", make: () => ({ action: "clipboard" }) },
+];
+
+/** Ready-made skills: one click fills the builder (research: templates beat blank pages). */
+const TEMPLATES: { label: string; trick: Trick }[] = [
+  { label: "📸 Screenshot → clipboard", trick: { name: "Screenshot to clipboard", trigger: { type: "screenshot" }, steps: [{ action: "clipboard" }] } },
+  { label: "📸 Screenshot → small JPG on clipboard", trick: { name: "Small screenshot", trigger: { type: "screenshot" }, steps: [{ action: "resize", width: 1600, fit: "inside" }, { action: "convert", to: "jpg" }, { action: "clipboard" }] } },
+  { label: "📸 Screenshots into a folder", trick: { name: "File screenshots", trigger: { type: "screenshot" }, steps: [{ action: "move", folder: "~/Pictures/Screenshots" }] } },
+  { label: "📧 Make it emailable", trick: { name: "Emailable", trigger: { type: "drop", fileTypes: [...IMAGE_TYPES, ...VIDEO_TYPES] }, steps: [{ action: "compress", targetMB: 20 }] } },
+  { label: "🎵 Video → MP3", trick: { name: "Get MP3", trigger: { type: "drop", fileTypes: [...VIDEO_TYPES] }, steps: [{ action: "extract_audio" }] } },
 ];
 
 type Check = { ok: true; warnings: { folder?: string; text: string }[] } | { ok: false; reason: string };
@@ -102,11 +113,18 @@ export function Teach() {
     [next[i], next[i + d]] = [next[i + d], next[i]];
     setSteps(next);
   };
+  const useTemplate = (t: Trick) => {
+    setName(t.name);
+    setNameTouched(true);
+    setTrigger(t.trigger);
+    setSteps(t.steps);
+    setUnderstood(null);
+  };
   const types = trigger.fileTypes ?? [];
   const toggleGroup = (g: string[]) => {
     const on = g.every((t) => types.includes(t));
     const next = on ? types.filter((t) => !g.includes(t)) : [...new Set([...types, ...g])];
-    setTrigger(trigger.type === "drop" ? { type: "drop", fileTypes: next } : { ...trigger, fileTypes: next });
+    setTrigger(trigger.type === "drop" ? { type: "drop", fileTypes: next } : trigger.type === "hotkey" ? { ...trigger, fileTypes: next } : trigger);
   };
 
   return (
@@ -114,7 +132,18 @@ export function Teach() {
       <h1><Icon name="wand" size={36} /> {editingId ? "Edit trick" : "Teach a trick"}</h1>
 
       <section>
-        <h2><Icon name="pencil" size={24} /> Describe it</h2>
+        <h2><Icon name="wand" size={24} /> Start from one of these</h2>
+        <div className="examples">
+          {TEMPLATES.map((t) => (
+            <button key={t.label} className="example" onClick={() => useTemplate(t.trick)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2><Icon name="pencil" size={24} /> Or describe it</h2>
         <p className="muted">Write it in plain English and I'll fill in the steps below. You can fix anything I get wrong.</p>
         <textarea
           rows={2}
@@ -166,7 +195,11 @@ export function Teach() {
             <button className={trigger.type === "hotkey" ? "on" : ""} onClick={() => setTrigger({ type: "hotkey", keys: "CommandOrControl+Shift+K", fileTypes: types })}>
               I press a shortcut
             </button>
+            <button className={trigger.type === "screenshot" ? "on" : ""} onClick={() => setTrigger({ type: "screenshot" })}>
+              I take a screenshot
+            </button>
           </div>
+          {trigger.type === "screenshot" && <p className="muted small">I'll notice each new screenshot you take (⌘⇧3, ⌘⇧4, ⌘⇧5, or Win+PrtSc) and run this on it.</p>}
           {trigger.type === "hotkey" && (
             <input
               value={trigger.keys}
@@ -175,7 +208,7 @@ export function Teach() {
               aria-label="Shortcut keys"
             />
           )}
-          <div className="chips">
+          <div className="chips" hidden={trigger.type === "screenshot"}>
             {GROUPS.map((g) => (
               <button key={g.label} className={`chip ${g.types.every((t) => types.includes(t)) ? "on" : ""}`} onClick={() => toggleGroup(g.types)}>
                 {g.label}
@@ -241,7 +274,7 @@ export function Teach() {
             ))}
           <div className="row">
             {saved ? (
-              <span><Icon name="check" size={18} /> Saved. {trick.trigger.type === "drop" ? "Drop matching files on your pet to use it." : `Press ${trick.trigger.keys} to use it.`}</span>
+              <span><Icon name="check" size={18} /> Saved. {trick.trigger.type === "drop" ? "Drop matching files on your pet to use it." : trick.trigger.type === "screenshot" ? "Take a screenshot to try it." : `Press ${trick.trigger.keys} to use it.`}</span>
             ) : (
               <>
                 <button disabled={!check?.ok} onClick={save} title="⌘S / Ctrl+S">

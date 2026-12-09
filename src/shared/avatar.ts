@@ -24,6 +24,15 @@ export const ANIMS = {
   dance: { frames: 4, fps: 6 },
   look: { frames: 4, fps: 1.5 },
   surprised: { frames: 2, fps: 4 },
+  // Personality: chat, affection, idle fidgets, reactions.
+  think: { frames: 4, fps: 3 },
+  talk: { frames: 4, fps: 6 },
+  love: { frames: 4, fps: 4 },
+  stretch: { frames: 4, fps: 3 },
+  sneeze: { frames: 4, fps: 4 },
+  laugh: { frames: 4, fps: 7 },
+  dizzy: { frames: 4, fps: 5 },
+  snap: { frames: 4, fps: 4 },
   ...RUNNER_ANIMS,
 } as const;
 export type AnimName = keyof typeof ANIMS;
@@ -41,6 +50,8 @@ export const STYLES = [
   { id: "sporty", label: "Sporty", emoji: "🏀" },
   { id: "academia", label: "Dark academia", emoji: "📚" },
   { id: "cozy", label: "Cozy", emoji: "☕" },
+  { id: "coquette", label: "Coquette", emoji: "🩰" },
+  { id: "preppy", label: "Preppy", emoji: "🎾" },
 ] as const;
 export type Style = (typeof STYLES)[number]["id"];
 export interface Opt { id: string; label: string; tags?: readonly Style[] }
@@ -58,83 +69,92 @@ export const CLOTH_COLORS = ["#f8f9fa", "#dee2e6", "#6c757d", "#343a40", "#11111
 
 export const OPTIONS = {
   hairStyle: [
-    o("messy", "Messy"), o("spiky", "Spiky", "streetwear", "sporty"), o("bob", "Bob", "academia", "kawaii"), o("long", "Long", "cottagecore", "fantasy"),
-    o("twintails", "Twin tails", "kawaii", "y2k"), o("ponytail", "Ponytail", "sporty", "fantasy"), o("buzz", "Buzz cut", "streetwear", "sporty"),
-    o("curtains", "Curtain bangs", "streetwear", "y2k", "academia"), o("wolfcut", "Wolf cut", "goth", "streetwear"), o("curly", "Curly", "cottagecore", "cozy"),
+    o("messy", "Messy"), o("spiky", "Spiky", "streetwear", "sporty"), o("bob", "Bob", "academia", "kawaii", "preppy"), o("long", "Long", "cottagecore", "fantasy", "coquette"),
+    o("twintails", "Twin tails", "kawaii", "y2k"), o("ponytail", "Ponytail", "sporty", "fantasy", "preppy"), o("buzz", "Buzz cut", "streetwear", "sporty"),
+    o("curtains", "Curtain bangs", "streetwear", "y2k", "academia", "coquette"), o("wolfcut", "Wolf cut", "goth", "streetwear"), o("curly", "Curly", "cottagecore", "cozy"),
     o("spaceBuns", "Space buns", "y2k", "kawaii"), o("braids", "Two braids", "cottagecore", "fantasy"), o("hime", "Hime cut", "goth", "kawaii"),
-    o("sidePart", "Side swoop", "goth", "academia"), o("fluffy", "Fluffy", "cozy", "kawaii"), o("mohawk", "Mohawk", "goth", "streetwear"),
-    o("wavy", "Long waves", "cottagecore", "y2k"), o("halfUp", "Half-up bun", "y2k", "cozy"), o("afro", "Big curls", "streetwear", "cozy"),
+    o("sidePart", "Side swoop", "goth", "academia", "preppy"), o("fluffy", "Fluffy", "cozy", "kawaii"), o("mohawk", "Mohawk", "goth", "streetwear"),
+    o("wavy", "Long waves", "cottagecore", "y2k", "coquette"), o("halfUp", "Half-up bun", "y2k", "cozy", "coquette", "preppy"), o("afro", "Big curls", "streetwear", "cozy"),
   ],
-  hairDye: [o("none", "None"), o("tips", "Dyed tips", "y2k", "goth"), o("streak", "Streak", "goth", "streetwear"), o("split", "Split dye", "goth", "y2k"), o("ombre", "Ombre", "y2k", "kawaii")],
-  brows: [o("normal", "Normal"), o("thick", "Thick", "sporty"), o("thin", "Thin", "goth", "y2k"), o("angry", "Fierce", "streetwear", "goth"), o("worried", "Worried", "cozy"), o("none", "None")],
+  hairDye: [o("none", "None"), o("tips", "Dyed tips", "y2k", "goth"), o("streak", "Streak", "goth", "streetwear"), o("split", "Split dye", "goth", "y2k"), o("ombre", "Ombre", "y2k", "kawaii", "coquette")],
+  brows: [o("normal", "Normal", "preppy", "coquette"), o("thick", "Thick", "sporty"), o("thin", "Thin", "goth", "y2k", "coquette"), o("angry", "Fierce", "streetwear", "goth"), o("worried", "Worried", "cozy"), o("none", "None")],
   eyeStyle: [
-    o("sparkly", "Sparkly", "kawaii"), o("round", "Round", "cozy"), o("sharp", "Sharp", "techwear", "goth"), o("grumpy", "Grumpy", "streetwear"),
-    o("sleepy", "Sleepy", "cozy"), o("lashes", "Lashes", "y2k", "cottagecore"), o("catSlit", "Cat eyes", "fantasy", "goth"), o("starry", "Star pupils", "kawaii", "y2k"),
+    o("sparkly", "Sparkly", "kawaii", "coquette", "preppy"), o("round", "Round", "cozy", "preppy"), o("sharp", "Sharp", "techwear", "goth"), o("grumpy", "Grumpy", "streetwear"),
+    o("sleepy", "Sleepy", "cozy"), o("lashes", "Lashes", "y2k", "cottagecore", "coquette"), o("catSlit", "Cat eyes", "fantasy", "goth"), o("starry", "Star pupils", "kawaii", "y2k"),
     o("heart", "Heart pupils", "kawaii"), o("droopy", "Tired", "goth", "academia"), o("wink", "Wink", "y2k", "kawaii"), o("dot", "Dot eyes", "cozy"),
   ],
   mouth: [
-    o("smile", "Smile"), o("grin", "Big grin", "sporty"), o("cat", "Cat mouth :3", "kawaii"), o("fang", "Fang", "kawaii", "goth"), o("smirk", "Smirk", "streetwear"),
-    o("neutral", "Neutral", "academia"), o("tongue", "Tongue out", "y2k"), o("ooh", "Ooh", "cozy"), o("pout", "Pout", "goth"),
+    o("smile", "Smile", "preppy", "coquette"), o("grin", "Big grin", "sporty", "preppy"), o("cat", "Cat mouth :3", "kawaii"), o("fang", "Fang", "kawaii", "goth"), o("smirk", "Smirk", "streetwear"),
+    o("neutral", "Neutral", "academia"), o("tongue", "Tongue out", "y2k"), o("ooh", "Ooh", "cozy"), o("pout", "Pout", "goth", "coquette"),
   ],
-  blushStyle: [o("soft", "Soft"), o("lines", "Anime lines", "kawaii"), o("hearts", "Hearts", "kawaii", "y2k"), o("none", "None")],
+  blushStyle: [o("soft", "Soft", "coquette", "preppy"), o("lines", "Anime lines", "kawaii"), o("hearts", "Hearts", "kawaii", "y2k", "coquette"), o("none", "None")],
   faceMark: [
     o("none", "None"), o("freckles", "Freckles", "cottagecore"), o("mole", "Beauty mark", "academia"), o("starSticker", "Star stickers", "y2k", "kawaii"),
-    o("heartSticker", "Heart sticker", "kawaii"), o("bandage", "Cheek bandage", "streetwear", "sporty"), o("noseBandage", "Nose bandage", "streetwear"),
+    o("heartSticker", "Heart sticker", "kawaii", "coquette"), o("bandage", "Cheek bandage", "streetwear", "sporty"), o("noseBandage", "Nose bandage", "streetwear"),
     o("glitter", "Glitter", "y2k"), o("sweatDrop", "Sweat drop", "cozy"), o("angerMark", "Anger mark", "goth"),
   ],
   earrings: [
-    o("none", "None"), o("studs", "Studs"), o("hoops", "Hoops", "y2k", "streetwear"), o("cross", "Cross dangles", "goth"), o("starDangle", "Star dangles", "y2k", "kawaii"),
-    o("pearl", "Pearls", "cottagecore", "academia"), o("cuff", "Ear cuffs", "techwear", "goth"),
+    o("none", "None"), o("studs", "Studs", "preppy"), o("hoops", "Hoops", "y2k", "streetwear"), o("cross", "Cross dangles", "goth"), o("starDangle", "Star dangles", "y2k", "kawaii"),
+    o("pearl", "Pearls", "cottagecore", "academia", "coquette"), o("cuff", "Ear cuffs", "techwear", "goth"),
   ],
   face: [
-    o("none", "None"), o("glasses", "Glasses", "academia"), o("roundGlasses", "Round glasses", "academia", "cottagecore"), o("sunglasses", "Shades", "streetwear"),
+    o("none", "None"), o("glasses", "Glasses", "academia", "preppy"), o("roundGlasses", "Round glasses", "academia", "cottagecore"), o("sunglasses", "Shades", "streetwear"),
     o("heartShades", "Heart shades", "y2k", "kawaii"), o("starShades", "Star shades", "y2k"), o("pixelShades", "Pixel shades", "streetwear"),
     o("visor", "Tech visor", "techwear"), o("monocle", "Monocle", "academia", "fantasy"), o("eyepatch", "Eyepatch", "goth", "fantasy"),
     o("clothMask", "Cloth mask", "techwear", "streetwear"), o("surgicalMask", "White mask", "goth", "streetwear"), o("oniMask", "Fang mask", "goth", "techwear"),
   ],
   head: [
     o("none", "None"), o("beanie", "Beanie", "streetwear", "cozy"), o("cap", "Cap", "sporty", "streetwear"), o("backwardsCap", "Backwards cap", "streetwear", "sporty"),
-    o("bucket", "Bucket hat", "streetwear", "y2k"), o("beret", "Beret", "academia", "cottagecore"), o("headband", "Headband", "sporty"), o("bandana", "Bandana", "streetwear", "y2k"),
+    o("bucket", "Bucket hat", "streetwear", "y2k"), o("beret", "Beret", "academia", "cottagecore"), o("headband", "Headband", "sporty", "preppy"), o("bandana", "Bandana", "streetwear", "y2k"),
     o("catEars", "Cat ears", "kawaii"), o("foxEars", "Fox ears", "fantasy", "kawaii"), o("bunnyEars", "Bunny ears", "kawaii"), o("bearHat", "Bear beanie", "cozy", "kawaii"),
     o("frogHat", "Frog hat", "cottagecore", "kawaii"), o("catHeadphones", "Cat-ear headphones", "y2k", "kawaii"), o("horns", "Little horns", "fantasy"),
     o("devilHorns", "Devil horns", "goth"), o("halo", "Halo", "fantasy"), o("antennae", "Antennae", "y2k", "kawaii"), o("elfEars", "Elf ears", "fantasy"),
-    o("flowerCrown", "Flower crown", "cottagecore"), o("tiara", "Tiara", "fantasy", "y2k"), o("bow", "Big bow", "kawaii", "goth"), o("witch", "Witch hat", "fantasy", "goth"),
+    o("flowerCrown", "Flower crown", "cottagecore"), o("tiara", "Tiara", "fantasy", "y2k"), o("bow", "Big bow", "kawaii", "goth", "coquette"), o("witch", "Witch hat", "fantasy", "goth"),
     o("hoodUp", "Hood up", "techwear", "goth", "cozy"),
+    o("earmuffs", "Earmuffs", "cozy", "coquette"), o("santaHat", "Holiday hat", "cozy"), o("crown", "Crown", "fantasy", "y2k"),
+    o("mushroomHat", "Mushroom hat", "cottagecore", "kawaii"), o("sunVisor", "Sun visor", "sporty", "preppy"), o("cowboy", "Cowboy hat", "cottagecore", "y2k"),
   ],
   headExtra: [
     o("none", "None"), o("goggles", "Goggles", "techwear", "streetwear"), o("sunglassesUp", "Shades on head", "y2k", "streetwear"), o("foxMask", "Fox mask (side)", "fantasy"),
     o("clawClip", "Claw clip", "y2k", "cozy"), o("butterflyClips", "Butterfly clips", "y2k"), o("hairPins", "X hair pins", "kawaii", "streetwear"),
-    o("ribbon", "Ribbon", "cottagecore", "kawaii"), o("flowerClip", "Flower clip", "cottagecore"), o("sakura", "Cherry blossom", "fantasy", "kawaii"),
+    o("ribbon", "Ribbon", "cottagecore", "kawaii", "coquette"), o("flowerClip", "Flower clip", "cottagecore"), o("sakura", "Cherry blossom", "fantasy", "kawaii"),
     o("starClip", "Star clip", "y2k", "kawaii"), o("sprout", "Leaf sprout", "cottagecore", "cozy"),
+    o("twinBows", "Twin bows", "coquette", "kawaii"), o("pearlClips", "Pearl clips", "coquette", "preppy"), o("headScarf", "Silk head scarf", "coquette", "cottagecore"),
   ],
   top: [
     o("tee", "T-shirt"), o("graphicTee", "Smiley tee", "streetwear", "y2k"), o("tank", "Tank top", "sporty"), o("hoodie", "Hoodie", "streetwear", "cozy"),
     o("zipHoodie", "Zip hoodie", "streetwear", "techwear"), o("jacket", "Jacket", "streetwear"), o("varsity", "Varsity jacket", "sporty", "streetwear"),
     o("puffer", "Puffer", "streetwear", "techwear"), o("denimJacket", "Denim jacket", "y2k", "streetwear"), o("leather", "Studded leather", "goth"),
-    o("flannel", "Flannel", "cottagecore", "streetwear"), o("cardigan", "Cardigan", "cozy", "academia"), o("sweater", "Knit sweater", "cozy", "academia"),
-    o("knitVest", "Sweater vest", "academia"), o("turtleneck", "Turtleneck", "academia", "goth"), o("blazer", "School blazer", "academia"),
+    o("flannel", "Flannel", "cottagecore", "streetwear"), o("cardigan", "Cardigan", "cozy", "academia", "coquette", "preppy"), o("sweater", "Knit sweater", "cozy", "academia"),
+    o("knitVest", "Sweater vest", "academia", "preppy"), o("turtleneck", "Turtleneck", "academia", "goth"), o("blazer", "School blazer", "academia", "preppy"),
     o("sailor", "Sailor uniform", "kawaii", "academia"), o("jersey", "Jersey", "sporty"), o("trackJacket", "Track jacket", "sporty", "y2k"),
     o("techVest", "Tactical vest", "techwear"), o("overalls", "Overalls", "cottagecore", "y2k"), o("labCoat", "Lab coat", "academia", "techwear"),
     o("raincoat", "Raincoat", "cozy", "cottagecore"), o("apron", "Café apron", "cottagecore", "kawaii"), o("idol", "Idol outfit", "kawaii", "y2k"),
-    o("sundress", "Sundress", "cottagecore"), o("onesie", "Kigurumi onesie", "cozy", "kawaii"), o("kimono", "Kimono", "fantasy"),
+    o("sundress", "Sundress", "cottagecore", "coquette"), o("onesie", "Kigurumi onesie", "cozy", "kawaii"), o("kimono", "Kimono", "fantasy"),
     o("gi", "Martial arts gi", "sporty", "fantasy"), o("armor", "Armor", "fantasy"), o("robe", "Mage robe", "fantasy", "goth"),
+    o("quarterZip", "Quarter-zip", "preppy", "sporty"), o("barnJacket", "Barn jacket", "cottagecore", "preppy"), o("bowBlouse", "Bow blouse", "coquette", "academia"),
+    o("rugby", "Rugby shirt", "preppy", "sporty"), o("bomber", "Bomber jacket", "streetwear", "y2k"),
   ],
-  pattern: [o("none", "Plain"), o("stripes", "Stripes", "y2k", "academia"), o("plaid", "Plaid", "academia", "goth"), o("polka", "Polka dots", "kawaii", "cottagecore"), o("stars", "Stars", "y2k", "kawaii"), o("hearts", "Hearts", "kawaii"), o("camo", "Camo", "streetwear", "techwear"), o("checker", "Checkerboard", "streetwear", "y2k")],
+  pattern: [o("none", "Plain"), o("stripes", "Stripes", "y2k", "academia", "preppy"), o("plaid", "Plaid", "academia", "goth"), o("polka", "Polka dots", "kawaii", "cottagecore"), o("stars", "Stars", "y2k", "kawaii"), o("hearts", "Hearts", "kawaii"), o("camo", "Camo", "streetwear", "techwear"), o("checker", "Checkerboard", "streetwear", "y2k"),
+    o("argyle", "Argyle", "preppy", "academia"), o("gingham", "Gingham", "cottagecore", "coquette"), o("leopard", "Leopard", "y2k", "goth"), o("cherries", "Cherries", "coquette", "kawaii")],
   bottoms: [
     o("shorts", "Shorts", "sporty"), o("jeans", "Jeans", "streetwear"), o("flared", "Flared jeans", "y2k"), o("cargo", "Cargo pants", "streetwear", "techwear"),
     o("joggers", "Joggers", "sporty", "cozy"), o("wideLeg", "Wide-leg pants", "academia", "streetwear"), o("skirt", "Skirt", "cottagecore", "kawaii"),
-    o("pleated", "Pleated skirt", "academia", "goth", "kawaii"), o("leggings", "Leggings", "sporty", "goth"),
+    o("pleated", "Pleated skirt", "academia", "goth", "kawaii", "preppy"), o("leggings", "Leggings", "sporty", "goth"),
+    o("baggy", "Baggy jeans", "streetwear", "y2k"), o("jorts", "Jorts", "streetwear", "sporty"), o("tennisSkirt", "Tennis skirt", "preppy", "sporty", "coquette"),
   ],
   shoes: [
     o("sneakers", "Sneakers", "streetwear"), o("highTops", "High-tops", "streetwear", "sporty"), o("chunky", "Chunky sneakers", "y2k", "streetwear"),
-    o("boots", "Combat boots", "goth", "techwear"), o("platform", "Platform boots", "goth", "y2k"), o("loafers", "Loafers", "academia"),
+    o("boots", "Combat boots", "goth", "techwear"), o("platform", "Platform boots", "goth", "y2k"), o("loafers", "Loafers", "academia", "preppy"),
     o("sandals", "Sandals", "cottagecore"), o("bunnySlippers", "Bunny slippers", "cozy", "kawaii"), o("rainBoots", "Rain boots", "cottagecore", "cozy"),
+    o("maryJanes", "Mary Janes", "coquette", "academia"), o("clogs", "Clogs", "cozy", "cottagecore"), o("retroTrainers", "Retro trainers", "streetwear", "preppy"),
   ],
   neck: [
     o("none", "None"), o("scarf", "Scarf", "cozy", "streetwear"), o("bowtie", "Bow tie", "academia"), o("tie", "Tie", "academia"), o("bell", "Bell collar", "kawaii"),
-    o("choker", "Choker", "goth", "y2k"), o("chain", "Chain", "streetwear", "goth"), o("pearls", "Pearls", "cottagecore", "academia"),
+    o("choker", "Choker", "goth", "y2k"), o("chain", "Chain", "streetwear", "goth"), o("pearls", "Pearls", "cottagecore", "academia", "coquette"),
     o("crossNecklace", "Cross necklace", "goth"), o("headphones", "Neck headphones", "streetwear", "y2k"), o("lanyard", "Lanyard", "techwear"),
     o("neckerchief", "Neckerchief", "cottagecore"), o("ruff", "Frilly collar", "fantasy", "goth"), o("cameraStrap", "Camera", "cottagecore", "y2k"), o("medal", "Medal", "sporty"),
+    o("ribbonChoker", "Ribbon choker", "coquette", "goth"), o("beads", "Bead necklace", "y2k", "kawaii"), o("pearlBow", "Pearls with bow", "coquette", "preppy"),
   ],
   back: [
     o("none", "None"), o("backpack", "Backpack", "streetwear", "academia"), o("plushBackpack", "Bear backpack", "kawaii"), o("katana", "Katana", "fantasy", "techwear"),
@@ -142,6 +162,7 @@ export const OPTIONS = {
     o("fairyWings", "Fairy wings", "cottagecore", "fantasy"), o("guitar", "Guitar", "goth", "streetwear"), o("skateboard", "Skateboard", "streetwear", "y2k"),
     o("jetpack", "Jetpack", "techwear"), o("quiver", "Arrows", "fantasy"), o("catTail", "Cat tail", "kawaii"), o("foxTail", "Fox tail", "fantasy"),
     o("nineTails", "Many tails", "fantasy"), o("dragonTail", "Dragon tail", "fantasy"), o("bunnyTail", "Bunny tail", "kawaii"),
+    o("charmBag", "Bag with plush charm", "y2k", "kawaii", "coquette"), o("tote", "Book tote", "academia", "cottagecore", "preppy"), o("tennisRacket", "Tennis racket", "preppy", "sporty"),
   ],
   held: [
     o("none", "None"), o("boba", "Boba tea", "kawaii", "y2k"), o("coffee", "Iced coffee", "cozy", "academia"), o("phone", "Phone", "y2k", "streetwear"),
@@ -149,14 +170,17 @@ export const OPTIONS = {
     o("sword", "Sword", "fantasy"), o("umbrella", "Umbrella", "cottagecore", "goth"), o("iceCream", "Ice cream", "kawaii"), o("onigiri", "Rice ball", "cozy"),
     o("balloon", "Balloon", "kawaii", "y2k"), o("bouquet", "Flowers", "cottagecore"), o("microphone", "Microphone", "y2k"), o("paintbrush", "Paintbrush", "cottagecore", "academia"),
     o("lollipop", "Lollipop", "kawaii"),
+    o("matcha", "Iced matcha", "cozy", "coquette", "preppy"), o("tumbler", "Giant tumbler", "sporty", "preppy"), o("digicam", "Digicam", "y2k", "coquette"),
   ],
   buddy: [
-    o("none", "None"), o("chick", "Chick", "cottagecore", "kawaii"), o("slime", "Slime", "fantasy", "kawaii"), o("ghost", "Mini ghost", "goth"), o("bat", "Bat", "goth"),
+    o("none", "None"), o("chick", "Chick", "cottagecore", "kawaii", "preppy"), o("slime", "Slime", "fantasy", "kawaii"), o("ghost", "Mini ghost", "goth"), o("bat", "Bat", "goth"),
     o("wisp", "Spirit wisp", "fantasy"), o("star", "Star friend", "y2k", "kawaii"), o("cloud", "Cloud", "cozy"), o("frog", "Frog", "cottagecore"), o("drone", "Drone", "techwear"),
+    o("kitty", "Kitty", "kawaii", "cozy"), o("puppy", "Puppy", "cozy", "sporty"), o("bunny", "Bunny", "kawaii", "coquette"),
   ],
   aura: [
-    o("none", "None"), o("sparkles", "Sparkles", "y2k", "kawaii"), o("hearts", "Hearts", "kawaii"), o("bubbles", "Bubbles", "y2k", "cozy"), o("notes", "Music notes", "streetwear"),
+    o("none", "None"), o("sparkles", "Sparkles", "y2k", "kawaii", "coquette", "preppy"), o("hearts", "Hearts", "kawaii"), o("bubbles", "Bubbles", "y2k", "cozy"), o("notes", "Music notes", "streetwear"),
     o("flames", "Flames", "goth", "sporty"), o("snow", "Snowfall", "cozy"), o("petals", "Petals", "cottagecore", "fantasy"), o("glitch", "Glitch", "techwear", "y2k"),
+    o("stars", "Twinkling stars", "y2k", "fantasy"), o("rain", "Little rain cloud", "goth", "cozy"), o("bows", "Floating bows", "coquette"),
   ],
 } as const satisfies Record<string, readonly Opt[]>;
 
@@ -182,6 +206,8 @@ export interface AvatarConfig {
   earrings: Ids<"earrings">;
   face: Ids<"face">;
   head: Ids<"head">;
+  /** Hats, ears and hoods get their own colour (used to share the accent colour). */
+  hatColor: string;
   headExtra: Ids<"headExtra">;
   top: Ids<"top">;
   pattern: Ids<"pattern">;
@@ -219,6 +245,7 @@ export const BASE_AVATAR: AvatarConfig = {
   earrings: "none",
   face: "none",
   head: "none",
+  hatColor: "#e63946",
   headExtra: "none",
   top: "tee",
   pattern: "none",
@@ -238,6 +265,12 @@ export const BASE_AVATAR: AvatarConfig = {
 /** What a brand-new user starts with: the blank base in a dark hoodie and a scarf (the runner's signature). */
 export const STARTER_AVATAR: AvatarConfig = { ...BASE_AVATAR, top: "hoodie", topColor: "#2b2d42", neck: "scarf", accentColor: "#6b2f63" };
 
+/** Colours some hats used to have built in; also what picking one of these hats suggests. */
+export const NATURAL_HAT: Record<string, string> = {
+  bearHat: "#c69c72", frogHat: "#80ed99", witch: "#5f3dc4", horns: "#f1e3c8", devilHorns: "#d00000", halo: "#ffd43b", tiara: "#e9ecef",
+  santaHat: "#e03131", crown: "#fcc419", mushroomHat: "#e03131", cowboy: "#a0703f", flowerCrown: "#52b788",
+};
+
 /** Older saves used `outfit`/`outfitColor`/`pantsColor`; map them over. */
 function migrate(r: Record<string, unknown>): Record<string, unknown> {
   const out = { ...r };
@@ -248,6 +281,8 @@ function migrate(r: Record<string, unknown>): Record<string, unknown> {
   if (out.faceMark === undefined && r.freckles === true) out.faceMark = "freckles";
   if (out.blushStyle === undefined && r.blush === false) out.blushStyle = "none";
   if (out.bottoms === undefined && (r.outfit || r.pantsColor)) out.bottoms = "jeans";
+  // Before 0.12 hats were drawn in the accent colour (or a fixed one): keep existing looks the same.
+  if (out.hatColor === undefined) out.hatColor = NATURAL_HAT[String(r.head)] ?? (["catEars", "foxEars"].includes(String(r.head)) ? r.hairColor : r.accentColor);
   return out;
 }
 
@@ -282,6 +317,8 @@ const STYLE_COLORS: Record<Style, string[]> = {
   sporty: ["#e63946", "#4361ee", "#f8f9fa", "#ffd166", "#111111", "#52b788"],
   academia: ["#3b2f2b", "#8b5e3c", "#1d3557", "#343a40", "#dee2e6", "#6b2f63"],
   cozy: ["#d4a373", "#fff3b0", "#ffc8dd", "#80ed99", "#f8f9fa", "#8b5e3c", "#c77dff"],
+  coquette: ["#ffc8dd", "#ffafcc", "#fffaf0", "#f8f9fa", "#e9c4d4", "#9d0208", "#fde2e4"],
+  preppy: ["#1d3557", "#f8f9fa", "#52b788", "#e63946", "#d4a373", "#a8dadc", "#fff3b0"],
 };
 
 /** A random look, optionally in one style (only items tagged with it, plus plain basics). */
@@ -295,6 +332,8 @@ export function randomAvatar(style?: Style, rand: () => number = Math.random): A
     return (styled.length ? pick(styled) : pick(list)).id;
   };
   const colors = style ? STYLE_COLORS[style] : CLOTH_COLORS;
+  const edgy = style === "goth" || style === "streetwear";
+  const friendlyEyes = (first: string) => (["grumpy", "sharp", "droopy"].includes(first) ? ["sparkly", "round", "starry", "lashes", "dot"] : [first, first, "sparkly", "round"]);
   return sanitizeAvatar({
     name: pick(["Pip", "Nori", "Taro", "Yuzu", "Kai", "Momo", "Sora", "Haru", "Riku", "Luma", "Nico", "Juno", "Miro", "Suki", "Bo"]),
     skin: pick(SKIN_TONES.slice(0, 9)),
@@ -303,18 +342,20 @@ export function randomAvatar(style?: Style, rand: () => number = Math.random): A
     hairDye: rand() < 0.25 ? fromSlot("hairDye") : "none",
     hairColor2: pick(HAIR_COLORS),
     ahoge: rand() < 0.25,
-    brows: fromSlot("brows"),
-    eyeStyle: fromSlot("eyeStyle"),
+    // Friendly faces by default: fierce/grumpy looks only come up in goth and streetwear.
+    brows: edgy ? fromSlot("brows") : pick(["normal", "thick", "thin", "normal"]),
+    eyeStyle: edgy ? fromSlot("eyeStyle") : pick(friendlyEyes(fromSlot("eyeStyle"))),
     eyeColor: pick(EYE_COLORS),
     heterochromia: rand() < 0.1,
     eyeColor2: pick(EYE_COLORS),
     eyeliner: rand() < (style === "goth" || style === "y2k" ? 0.6 : 0.15),
-    mouth: fromSlot("mouth"),
+    mouth: edgy ? fromSlot("mouth") : pick(["smile", "smile", "grin", "cat", "ooh", fromSlot("mouth")].filter((m) => m !== "pout")),
     blushStyle: fromSlot("blushStyle"),
     faceMark: fromSlot("faceMark", 0.5),
     earrings: fromSlot("earrings", 0.5),
     face: fromSlot("face", 0.6),
     head: fromSlot("head", 0.35),
+    hatColor: pick(colors),
     headExtra: fromSlot("headExtra", 0.6),
     top: fromSlot("top"),
     pattern: fromSlot("pattern", 0.65),
@@ -367,6 +408,20 @@ export function pose(anim: AnimName, i: number): Pose {
     case "dance": p.lean = [-10, 0, 10, 0][i]; p.dy = [0, -6, 0, -6][i]; p.feet = i % 2 ? 1 : -1; p.eyes = "happy"; p.mouth = "open"; p.extra = "notes"; p.wave = [0, -140, 0, -140][i]; break;
     case "look": p.look = [-3, -3, 3, 3][i]; p.lean = [-2, -2, 2, 2][i]; if (i === 2) p.eyes = "blink"; break;
     case "surprised": p.dy = [-6, -4][i]; p.sy = 1.04; p.mouth = "ooh"; p.extra = "bang"; break;
+    // Hand to chin, eyes up, thought dots filling in one by one.
+    case "think": p.wave = -35; p.look = [-3, -3, -2, -3][i]; p.mouth = "flat"; p.lean = -2; p.dy = [0, -1, 0, -1][i]; p.extra = ["dots1", "dots2", "dots3", "dots3"][i]; if (i === 2) p.eyes = "blink"; break;
+    case "talk": p.mouth = ["open", "flat", "ooh", "grin"][i]; p.dy = [0, -3, -1, -2][i]; p.lean = [2, 0, -2, 0][i]; p.sy = [1.02, 0.98, 1.02, 0.99][i]; break;
+    // Squished happy wiggle with hearts (petting).
+    case "love": p.eyes = "happy"; p.mouth = "open"; p.sy = [0.94, 0.97, 0.94, 0.97][i]; p.sx = [1.06, 1.03, 1.06, 1.03][i]; p.lean = [-4, 0, 4, 0][i]; p.extra = i % 2 ? "hearts2" : "hearts1"; break;
+    // Arm up, tall and thin, eyes shut: a big stretch.
+    case "stretch": p.wave = [-120, -175, -175, -140][i]; p.sy = [1.02, 1.08, 1.09, 1.03][i]; p.sx = [0.99, 0.95, 0.94, 0.98][i]; p.eyes = ["open", "closed", "closed", "blink"][i]; p.mouth = ["rest", "ooh", "ooh", "rest"][i]; p.dy = [0, -3, -4, -1][i]; break;
+    // Anticipation (lean back, breath in), the sneeze (snap forward, squash), recover.
+    case "sneeze": p.eyes = ["blink", "closed", "closed", "open"][i]; p.mouth = ["ooh", "ooh", "open", "wobble"][i]; p.lean = [-6, -9, 10, 2][i]; p.sy = [1.04, 1.07, 0.9, 1][i]; p.sx = [0.98, 0.96, 1.08, 1][i]; p.dy = [0, -2, 3, 0][i]; p.extra = i === 2 ? "achoo" : null; break;
+    case "laugh": p.eyes = "happy"; p.mouth = i % 2 ? "grin" : "open"; p.dy = [0, -3, 0, -3][i]; p.lean = [-3, 3, -3, 3][i]; p.sy = [0.97, 1.02, 0.97, 1.02][i]; p.extra = i < 2 ? "haha1" : "haha2"; break;
+    // Wobbly, swirly eyes, stars circling (thrown or shaken around).
+    case "dizzy": p.eyes = "swirl"; p.mouth = "wobble"; p.lean = [-7, 0, 7, 0][i]; p.dy = [0, 1, 0, 1][i]; p.extra = `stars${i}`; break;
+    // Holds up a camera, click, flash.
+    case "snap": p.wave = -95; p.eyes = i === 2 ? "blink" : "open"; p.mouth = i >= 2 ? "open" : "flat"; p.lean = 2; p.extra = i === 2 ? "flash" : "camera"; break;
     default: runnerPose(anim, i, p);
   }
   return p;
@@ -584,6 +639,10 @@ function patternDef(c: AvatarConfig, uid: string): string {
     case "hearts": return P(10, 10, heart(5, 5, 2.4, col));
     case "camo": return P(16, 16, `<ellipse cx="4" cy="5" rx="5" ry="3" fill="${col}"/><ellipse cx="12" cy="12" rx="5" ry="3" fill="${shade(col, -0.2)}"/><ellipse cx="13" cy="3" rx="3" ry="2" fill="${shade(col, 0.2)}"/>`);
     case "checker": return P(8, 8, `<rect width="4" height="4" fill="${col}"/><rect x="4" y="4" width="4" height="4" fill="${col}"/>`);
+    case "argyle": return P(12, 12, `<path d="M6 0 L12 6 L6 12 L0 6 Z" fill="${col}" opacity=".7"/><path d="M0 0 L12 12 M12 0 L0 12" stroke="${c.accentColor}" stroke-width=".6"/>`);
+    case "gingham": return P(8, 8, `<rect width="8" height="4" fill="${col}" opacity=".45"/><rect width="4" height="8" fill="${col}" opacity=".45"/>`);
+    case "leopard": return P(14, 14, [[3, 3], [10, 5], [5, 10], [12, 12]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="2.2" ry="1.6" fill="${shade(col, 0.15)}" stroke="${shade(col, -0.4)}" stroke-width=".9" stroke-dasharray="2 1"/>`).join(""));
+    case "cherries": return P(14, 14, `<path d="M5 9 Q6 4 9 2 M9 9 Q8 5 9 2" stroke="#2f9e44" stroke-width=".8" fill="none"/>` + circ(5, 10, 2, "#e03131") + circ(9, 10, 2, "#e03131"));
     default: return "";
   }
 }
@@ -601,6 +660,9 @@ function legs(c: AvatarConfig, p: Pose): string {
     case "cargo": out = leg(x1, b, 11) + leg(x2, b, 11) + `<rect x="${x1 - 1}" y="103" width="5" height="4" fill="${bs}"/><rect x="${x2 + 6}" y="103" width="5" height="4" fill="${bs}"/>`; break;
     case "joggers": out = leg(x1, b) + leg(x2, b) + `<rect x="${x1}" y="108" width="10" height="3" fill="${bs}"/><rect x="${x2}" y="108" width="10" height="3" fill="${bs}"/>`; break;
     case "leggings": out = leg(x1, b, 9) + leg(x2, b, 9); break;
+    case "baggy": out = [x1, x2].map((x) => `<path d="M${x - 2} 100 H${x + 12} L${x + 13} 113 H${x - 3} Z" fill="${b}"/>`).join("") + ln(`M${x1 + 5} 102 V112 M${x2 + 5} 102 V112`, 0.8, shade(b, 0.3)) + ln(`M${x1 - 2} 111 H${x1 + 12} M${x2 - 2} 111 H${x2 + 12}`, 1, bs); break;
+    case "jorts": out = leg(x1, sk) + leg(x2, sk) + [x1, x2].map((x) => `<path d="M${x - 2} 100 H${x + 12} L${x + 12} 107 H${x - 2} Z" fill="${b}"/>` + ln(`M${x - 2} 107 H${x + 12}`, 1, shade(b, 0.4))).join(""); break;
+    case "tennisSkirt": out = leg(x1, sk) + leg(x2, sk); break;
     default: out = leg(x1, b) + leg(x2, b) + ln(`M${x1 + 5} 102 V110 M${x2 + 5} 102 V110`, 0.8, shade(b, 0.3)); // jeans
   }
   return out;
@@ -614,6 +676,7 @@ function bottomsFront(c: AvatarConfig): string {
   switch (c.bottoms) {
     case "shorts": return shape("M43 103 Q64 107 85 103 L86 110 H67 L64 107 L61 110 H42 Z", b, bs, 1.5);
     case "skirt": return shape("M43 102 Q64 106 85 102 L91 112 Q64 116 37 112 Z", b, bs, 1.5);
+    case "tennisSkirt": return shape("M43 102 Q64 105 85 102 L89 110 Q64 113 39 110 Z", b, bs, 1.5) + ln("M49 104 L47 111 M56 104 L55 112 M64 105 V112 M72 104 L73 112 M79 104 L81 111", 1, bs) + ln("M40 109 Q64 112 88 109", 1.2, "#fff");
     case "pleated": return shape("M43 102 Q64 106 85 102 L91 112 Q64 116 37 112 Z", b, bs, 1.5) + ln("M51 104 L47 113 M59 105 L57 114 M69 105 L71 114 M77 104 L81 113", 1.2, bs);
     default: return "";
   }
@@ -631,6 +694,9 @@ function shoes(c: AvatarConfig, p: Pose): string {
       case "loafers": return `<ellipse cx="${x}" cy="112" rx="7" ry="3.5" fill="#4a2e22" stroke="#2a1810" stroke-width="1"/>` + ln(`M${x - 2} 110 H${x + 3}`, 1, "#c9a227");
       case "sandals": return `<ellipse cx="${x}" cy="113.5" rx="7.5" ry="2" fill="#8b5e3c"/>` + ln(`M${x - 4} 111 L${x + 4} 113 M${x + 4} 111 L${x - 4} 113`, 1.4, "#8b5e3c");
       case "bunnySlippers": return `<ellipse cx="${x}" cy="112" rx="8" ry="4.5" fill="#fff" stroke="#ced4da" stroke-width="1.2"/><ellipse cx="${x - 3}" cy="107" rx="1.8" ry="4" fill="#fff" stroke="#ced4da" stroke-width="1"/><ellipse cx="${x + 3}" cy="107" rx="1.8" ry="4" fill="#fff" stroke="#ced4da" stroke-width="1"/>` + circ(x + 4, 111, 0.9, INK);
+      case "maryJanes": return `<ellipse cx="${x}" cy="112" rx="7" ry="3.6" fill="${s}" stroke="${ss}" stroke-width="1.2"/>` + ln(`M${x - 4} 109 Q${x} 107 ${x + 4} 109`, 1.6, ss) + circ(x + 3, 109.5, 0.9, "#ffd166") + `<rect x="${x - 2}" y="104" width="5" height="6" fill="#fff" opacity=".9"/>`;
+      case "clogs": return `<path d="M${x - 7} 113 Q${x - 8} 106 ${x} 106 Q${x + 9} 106 ${x + 8} 113 Z" fill="${s}" stroke="${ss}" stroke-width="1.2"/>` + [-3, 0, 3].map((d) => circ(x + d, 109, 0.9, ss)).join("") + circ(x + 4, 111, 1.6, a);
+      case "retroTrainers": return `<ellipse cx="${x}" cy="112" rx="8" ry="3.4" fill="${s}" stroke="${ss}" stroke-width="1.2"/><rect x="${x - 8}" y="113.5" width="16" height="2" rx="1" fill="#c9a227"/>` + ln(`M${x - 4} 109 L${x - 1} 113 M${x - 1} 109 L${x + 2} 113 M${x + 2} 109 L${x + 5} 113`, 1.1, a);
       case "rainBoots": return `<path d="M${x - 5} 103 H${x + 4} V111 H${x + 7} V115 H${x - 6} Z" fill="${s}" stroke="${ss}" stroke-width="1.2"/>`;
       default: return `<ellipse cx="${x}" cy="112" rx="7.5" ry="3.8" fill="${s}" stroke="${ss}" stroke-width="1.2"/>` + ln(`M${x - 4} 111 Q${x} 109 ${x + 4} 111`, 1.2, a); // sneakers
     }
@@ -683,6 +749,11 @@ function torso(c: AvatarConfig, p: Pose, uid: string): { back: string; front: st
     case "gi": detail = `<path d="M54 84 L64 98 L74 84" fill="none" stroke="${shade(o, 0.5)}" stroke-width="3"/><rect x="43" y="99" width="42" height="5" fill="${a}"/>` + ln("M76 101 L82 108 M76 101 L80 109", 3, a); break;
     case "armor": detail = `<path d="M50 88 H78 L76 102 Q64 106 52 102 Z" fill="${shade(o, 0.3)}" stroke="${os}" stroke-width="1.5"/>` + circ(64, 94, 3, a) + `<ellipse cx="${armL}" cy="88" rx="9" ry="6" fill="${shade(o, 0.2)}" stroke="${os}" stroke-width="2"/><ellipse cx="${armR}" cy="88" rx="9" ry="6" fill="${shade(o, 0.2)}" stroke="${os}" stroke-width="2"/>`; break;
     case "robe": detail = shape("M48 104 Q64 112 80 104 L86 110 Q64 118 42 110 Z", o, os, 2) + ln("M64 86 V110", 2, a) + circ(64, 90, 2.5, a); break;
+    case "quarterZip": detail = `<path d="M56 83 Q64 80 72 83 L72 88 Q64 85 56 88 Z" fill="${o}" stroke="${os}" stroke-width="1.5"/>` + ln("M64 84 V96", 1.8, shade(o, -0.5)) + `<rect x="62.5" y="94" width="3" height="4" rx="1" fill="#adb5bd"/>`; break;
+    case "barnJacket": detail = under("#f8f9fa") + `<path d="M54 84 L60 90 L58 84 Z M74 84 L68 90 L70 84 Z" fill="#5c3d2e"/>` + ln("M58 84 L62 108 M70 84 L66 108", 1.5, os) + `<rect x="47" y="96" width="8" height="7" rx="1" fill="none" stroke="${os}" stroke-width="1.2"/><rect x="73" y="96" width="8" height="7" rx="1" fill="none" stroke="${os}" stroke-width="1.2"/>` + `<path d="M52 82 Q64 79 76 82 L74 86 Q64 83 54 86 Z" fill="#5c3d2e"/>`; break;
+    case "bowBlouse": arms = sleeve(o) + `<ellipse cx="${armL}" cy="88" rx="7" ry="5" fill="${o}" stroke="${os}" stroke-width="1.5"/>` + rightArm(`<ellipse cx="${armR}" cy="88" rx="7" ry="5" fill="${o}" stroke="${os}" stroke-width="1.5"/>`); detail = `<path d="M64 88 L55 83 Q52 88 55 93 Z M64 88 L73 83 Q76 88 73 93 Z" fill="${a}" stroke="${shade(a, -0.35)}" stroke-width="1.2"/>` + circ(64, 88, 2.4, shade(a, -0.15)) + ln("M63 90 L60 100 M65 90 L68 100", 1.6, a); break;
+    case "rugby": detail = `<path d="M56 84 L64 84 L72 84 L70 90 L58 90 Z" fill="#f8f9fa" stroke="${os}" stroke-width="1.2"/>` + ln("M44 95 H84 M43 101 H85", 3.5, a) + ln("M64 90 V95", 1.5, os) + circ(64, 92, 0.9, os); arms = sleeve(o) + ln(`M${armL - 5} 96 H${armL + 5} M${armR - 5} 96 H${armR + 5}`, 2.5, a); break;
+    case "bomber": detail = ln("M64 84 V108", 1.8, shade(o, -0.5)) + `<rect x="43" y="104" width="42" height="4" fill="${shade(o, -0.25)}"/>` + `<path d="M56 83 Q64 80 72 83 L71 86 Q64 84 57 86 Z" fill="${shade(o, -0.25)}"/>` + `<rect x="72" y="88" width="6" height="2" fill="${a}"/>`; arms = sleeve(o) + ln(`M${armL - 4} 101 H${armL + 4} M${armR - 4} 101 H${armR + 4}`, 2.5, shade(o, -0.25)); break;
   }
   const flannelDef = t === "flannel" ? `<defs><pattern id="fl${uid}" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="4" fill="${shade(o, -0.3)}" opacity=".7"/><rect width="4" height="10" fill="${shade(o, -0.3)}" opacity=".7"/></pattern></defs>` : "";
   return { back: extraBack, front: flannelDef + base + patt + arms + hands + detail };
@@ -704,6 +775,9 @@ function neck(c: AvatarConfig): string {
     case "neckerchief": return `<path d="M50 86 H78 L64 98 Z" fill="${a}" stroke="${as}" stroke-width="1.5"/>`;
     case "ruff": return [50, 56, 62, 68, 74, 80].map((x) => `<ellipse cx="${x - 1}" cy="87" rx="4.5" ry="3.5" fill="#fff" stroke="#dee2e6" stroke-width="1"/>`).join("");
     case "cameraStrap": return ln("M48 85 L72 100", 1.8, "#6c757d") + `<rect x="68" y="96" width="13" height="9" rx="2" fill="#343a40"/>` + circ(74.5, 100.5, 2.8, "#adb5bd", "#111", 1) + `<rect x="70" y="95" width="4" height="2" fill="#343a40"/>`;
+    case "ribbonChoker": return ln("M48 85 Q64 90 80 85", 3, a) + `<path d="M64 89 L58 85 L58 93 Z M64 89 L70 85 L70 93 Z" fill="${a}" stroke="${as}" stroke-width="1"/>` + circ(64, 89, 1.6, shade(a, -0.2)) + ln("M63 90 L61 97 M65 90 L67 97", 1.2, a);
+    case "beads": return [48, 51.5, 55, 58.5, 62, 65.5, 69, 72.5, 76, 79.5].map((x, k) => circ(x, 86 + Math.sin(((x - 48) / 32) * Math.PI) * 6, 1.7, ["#ff8fc7", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"][k % 5], "#fff", 0.4)).join("");
+    case "pearlBow": return [48, 52, 56, 60, 64, 68, 72, 76, 80].map((x) => circ(x, 86 + Math.sin(((x - 48) / 32) * Math.PI) * 6, 1.7, "#fffaf0", "#d6ccc2", 0.6)).join("") + `<path d="M78 86 L73 82 L73 90 Z M78 86 L83 82 L83 90 Z" fill="${a}" stroke="${as}" stroke-width="1"/>`;
     case "medal": return ln("M56 84 L64 96 L72 84", 2.5, a) + circ(64, 99, 4, "#e9c46a", "#c9952b") + star(64, 99, 2.2, "#fff3b0", "#fff3b0");
     default: return "";
   }
@@ -729,12 +803,17 @@ function backItem(c: AvatarConfig, p: Pose): string {
     case "nineTails": return [-72, -50, 50, 72].map((d) => `<g transform="rotate(${d} 64 104)">${shape("M64 104 Q58 76 64 52 Q72 66 72 84 Q72 98 64 104 Z", h, hs, 1.5)}<path d="M64 52 Q69 58 69 65 Q64 61 61.5 61 Z" fill="#fff"/></g>`).join("");
     case "dragonTail": return shape("M80 104 Q104 112 114 96 L120 90 L114 92 Q104 104 82 98 Z", a, as) + `<path d="M114 90 L122 84 L118 94 Z" fill="${as}"/>`;
     case "bunnyTail": return circ(93 + p.feet, 108, 6, "#fff", "#dee2e6", 1.2);
+    case "charmBag": return ln(`M50 84 L${88 + p.feet} 100`, 1.8, as) + `<rect x="${82 + p.feet}" y="98" width="16" height="12" rx="3" fill="${a}" stroke="${as}" stroke-width="1.5"/>` + ln(`M${96 + p.feet} 104 V110`, 1, "#adb5bd") + circ(96 + p.feet, 114, 4, "#e9d5bd", "#8b5e3c", 1) + circ(94.5 + p.feet, 113.5, 0.7, INK) + circ(97.5 + p.feet, 113.5, 0.7, INK) + `<path d="M${93 + p.feet} 110 L${92 + p.feet} 107 L${95 + p.feet} 110 Z M${99 + p.feet} 110 L${100 + p.feet} 107 L${97 + p.feet} 110 Z" fill="#e9d5bd" stroke="#8b5e3c" stroke-width=".6"/>`;
+    case "tote": return ln(`M48 84 L${84 + p.feet} 98`, 2, "#d6ccc2") + `<path d="M${80 + p.feet} 98 H${100 + p.feet} L${98 + p.feet} 114 H${82 + p.feet} Z" fill="#f1e3c8" stroke="#a08a5c" stroke-width="1.5"/>` + `<rect x="${84 + p.feet}" y="101" width="5" height="9" fill="${a}"/><rect x="${90 + p.feet}" y="102" width="4" height="8" fill="${shade(a, -0.3)}"/>`;
+    case "tennisRacket": return `<g transform="rotate(-30 30 90)">${ln("M30 108 V92", 3, "#495057")}<ellipse cx="30" cy="80" rx="10" ry="13" fill="none" stroke="${a}" stroke-width="3"/>${ln("M24 72 V88 M30 68 V92 M36 72 V88 M21 76 H39 M20 82 H40 M22 88 H38", 0.6, "#adb5bd")}</g>`;
     default: return "";
   }
 }
 
 function headwear(c: AvatarConfig, layer: "back" | "front"): string {
-  const a = c.accentColor, as = shade(a, -0.35), h = c.hairColor, hs = shade(h, -0.35);
+  // Hats use their own colour; clips and pins (headExtra) keep the accent colour.
+  const a = c.hatColor, as = shade(a, -0.35), h = c.hatColor, hs = shade(h, -0.35);
+  const acc = c.accentColor, accs = shade(acc, -0.35);
   if (layer === "back") {
     switch (c.head) {
       case "bunnyEars": return `<ellipse cx="50" cy="12" rx="7" ry="18" fill="#fff" stroke="#ced4da" stroke-width="2" transform="rotate(-12 50 26)"/><ellipse cx="78" cy="12" rx="7" ry="18" fill="#fff" stroke="#ced4da" stroke-width="2" transform="rotate(12 78 26)"/><ellipse cx="50" cy="14" rx="3" ry="12" fill="#ffc9d6" transform="rotate(-12 50 26)"/><ellipse cx="78" cy="14" rx="3" ry="12" fill="#ffc9d6" transform="rotate(12 78 26)"/>`;
@@ -754,30 +833,39 @@ function headwear(c: AvatarConfig, layer: "back" | "front"): string {
     case "bandana": out = shape("M30 46 Q30 18 64 16 Q98 18 98 46 Q64 38 30 46 Z", a, as, 2) + [40, 52, 64, 76, 88].map((x) => circ(x, 30, 1.5, "#fff")).join("") + shape("M96 42 L110 36 L106 48 Z", a, as, 1.5); break;
     case "catEars": out = shape("M34 38 L32 10 L54 28 Z", h, hs, 2.5) + shape("M94 38 L96 10 L74 28 Z", h, hs, 2.5) + `<path d="M37 32 L36 17 L48 28 Z M91 32 L92 17 L80 28 Z" fill="#ffc9d6"/>`; break;
     case "foxEars": out = shape("M34 40 L26 4 L56 28 Z", h, hs, 2.5) + shape("M94 40 L102 4 L72 28 Z", h, hs, 2.5) + `<path d="M30 12 L32 20 L38 18 Z M98 12 L96 20 L90 18 Z" fill="#fff"/>`; break;
-    case "bearHat": out = shape("M28 50 Q24 14 64 12 Q104 14 102 50 Q64 40 28 50 Z", "#c69c72", "#8b5e3c", 2.5) + circ(34, 18, 8, "#c69c72", "#8b5e3c", 2.5) + circ(94, 18, 8, "#c69c72", "#8b5e3c", 2.5) + circ(34, 18, 4, "#e9d5bd") + circ(94, 18, 4, "#e9d5bd"); break;
-    case "frogHat": out = shape("M28 50 Q24 18 64 16 Q104 18 102 50 Q64 40 28 50 Z", "#80ed99", "#2f9e44", 2.5) + circ(44, 18, 9, "#80ed99", "#2f9e44", 2.5) + circ(84, 18, 9, "#80ed99", "#2f9e44", 2.5) + circ(44, 18, 5, "#fff") + circ(84, 18, 5, "#fff") + circ(44, 19, 2.5, INK) + circ(84, 19, 2.5, INK) + ln("M56 34 Q64 38 72 34", 1.8, "#2f9e44"); break;
+    case "bearHat": out = shape("M28 50 Q24 14 64 12 Q104 14 102 50 Q64 40 28 50 Z", a, as, 2.5) + circ(34, 18, 8, a, as, 2.5) + circ(94, 18, 8, a, as, 2.5) + circ(34, 18, 4, shade(a, 0.55)) + circ(94, 18, 4, shade(a, 0.55)); break;
+    case "frogHat": out = shape("M28 50 Q24 18 64 16 Q104 18 102 50 Q64 40 28 50 Z", a, as, 2.5) + circ(44, 18, 9, a, as, 2.5) + circ(84, 18, 9, a, as, 2.5) + circ(44, 18, 5, "#fff") + circ(84, 18, 5, "#fff") + circ(44, 19, 2.5, INK) + circ(84, 19, 2.5, INK) + ln("M56 34 Q64 38 72 34", 1.8, as); break;
     case "catHeadphones": out = ln("M30 58 Q28 18 64 16 Q100 18 98 58", 5, a) + shape("M36 30 L34 12 L50 24 Z", a, as) + shape("M92 30 L94 12 L78 24 Z", a, as) + `<rect x="22" y="52" width="12" height="18" rx="5" fill="${a}" stroke="${as}" stroke-width="2"/><rect x="94" y="52" width="12" height="18" rx="5" fill="${a}" stroke="${as}" stroke-width="2"/>`; break;
-    case "horns": out = shape("M40 30 Q30 18 34 8 Q40 18 48 24 Z", "#f1e3c8", "#a08a5c") + shape("M88 30 Q98 18 94 8 Q88 18 80 24 Z", "#f1e3c8", "#a08a5c"); break;
-    case "devilHorns": out = shape("M40 30 Q34 16 40 6 Q44 18 50 24 Z", "#d00000", "#6a040f") + shape("M88 30 Q94 16 88 6 Q84 18 78 24 Z", "#d00000", "#6a040f"); break;
-    case "halo": out = `<ellipse cx="64" cy="10" rx="20" ry="5" fill="none" stroke="#ffd43b" stroke-width="4"/><ellipse cx="64" cy="10" rx="20" ry="5" fill="none" stroke="#fff3bf" stroke-width="1.2"/>`; break;
+    case "horns": out = shape("M40 30 Q30 18 34 8 Q40 18 48 24 Z", a, as) + shape("M88 30 Q98 18 94 8 Q88 18 80 24 Z", a, as); break;
+    case "devilHorns": out = shape("M40 30 Q34 16 40 6 Q44 18 50 24 Z", a, as) + shape("M88 30 Q94 16 88 6 Q84 18 78 24 Z", a, as); break;
+    case "halo": out = `<ellipse cx="64" cy="10" rx="20" ry="5" fill="none" stroke="${a}" stroke-width="4"/><ellipse cx="64" cy="10" rx="20" ry="5" fill="none" stroke="${shade(a, 0.7)}" stroke-width="1.2"/>`; break;
     case "antennae": out = ln("M54 22 Q48 10 44 6 M74 22 Q80 10 84 6", 2, INK) + circ(44, 6, 4, a, as) + circ(84, 6, 4, a, as); break;
-    case "flowerCrown": out = ln("M30 40 Q64 26 98 40", 3, "#52b788") + [34, 44, 54, 64, 74, 84, 94].map((x, k) => circ(x, 38 - Math.sin(((x - 34) / 60) * Math.PI) * 8, 4, ["#ffc8dd", "#fff3b0", "#cdb4db", "#ffafcc", "#bde0fe", "#ffc8dd", "#fff3b0"][k], "#fff", 1) + circ(x, 38 - Math.sin(((x - 34) / 60) * Math.PI) * 8, 1.4, "#f4a261")).join(""); break;
-    case "tiara": out = `<path d="M40 30 Q64 20 88 30 L84 22 L76 26 L70 14 L64 24 L58 14 L52 26 L44 22 Z" fill="#e9ecef" stroke="#adb5bd" stroke-width="1.5" stroke-linejoin="round"/>` + circ(64, 22, 2.5, a); break;
+    case "flowerCrown": out = ln("M30 40 Q64 26 98 40", 3, a) + [34, 44, 54, 64, 74, 84, 94].map((x, k) => circ(x, 38 - Math.sin(((x - 34) / 60) * Math.PI) * 8, 4, ["#ffc8dd", "#fff3b0", "#cdb4db", "#ffafcc", "#bde0fe", "#ffc8dd", "#fff3b0"][k], "#fff", 1) + circ(x, 38 - Math.sin(((x - 34) / 60) * Math.PI) * 8, 1.4, "#f4a261")).join(""); break;
+    case "tiara": out = `<path d="M40 30 Q64 20 88 30 L84 22 L76 26 L70 14 L64 24 L58 14 L52 26 L44 22 Z" fill="${a}" stroke="${as}" stroke-width="1.5" stroke-linejoin="round"/>` + circ(64, 22, 2.5, acc); break;
     case "bow": out = `<path d="M64 22 L44 10 Q36 20 44 32 Z M64 22 L84 10 Q92 20 84 32 Z" fill="${a}" stroke="${as}" stroke-width="2" stroke-linejoin="round"/>` + circ(64, 22, 5, shade(a, -0.15), as, 2); break;
-    case "witch": out = shape("M18 40 Q64 30 110 40 Q64 50 18 40 Z", "#3b2483", "#1f1450") + shape("M38 38 L66 -4 Q70 -6 72 0 L90 38 Z", "#5f3dc4", "#1f1450", 2.5) + `<path d="M40 34 Q64 28 88 34 L88 38 Q64 32 40 38 Z" fill="${a}"/>`; break;
+    case "witch": out = shape("M18 40 Q64 30 110 40 Q64 50 18 40 Z", shade(a, -0.25), shade(a, -0.6)) + shape("M38 38 L66 -4 Q70 -6 72 0 L90 38 Z", a, shade(a, -0.6), 2.5) + `<path d="M40 34 Q64 28 88 34 L88 38 Q64 32 40 38 Z" fill="${acc}"/>`; break;
     case "hoodUp": out = shape("M28 58 Q28 24 64 22 Q100 24 100 58 Q96 34 64 32 Q32 34 28 58 Z", shade(a, -0.08), as); break;
+    case "earmuffs": out = ln("M32 50 Q30 16 64 14 Q98 16 96 50", 3.5, shade(a, -0.3)) + circ(30, 56, 9, a, as, 2) + circ(98, 56, 9, a, as, 2) + circ(30, 56, 5, shade(a, 0.35)) + circ(98, 56, 5, shade(a, 0.35)); break;
+    case "santaHat": out = shape("M30 42 Q34 10 66 8 Q92 10 104 30 L96 34 Q88 22 72 22 Q98 30 98 44 Z", a, as, 2.5) + shape("M26 40 Q64 32 102 42 L102 50 Q64 42 26 48 Z", "#f8f9fa", "#ced4da", 1.5) + circ(104, 32, 6, "#f8f9fa", "#ced4da", 1.5); break;
+    case "crown": out = `<path d="M38 34 L40 12 L52 24 L64 8 L76 24 L88 12 L90 34 Q64 28 38 34 Z" fill="${a}" stroke="${as}" stroke-width="2" stroke-linejoin="round"/>` + circ(64, 20, 2.6, "#e63946") + circ(48, 26, 2, "#4cc9f0") + circ(80, 26, 2, "#80ed99") + [40, 64, 88].map((x, k) => circ(x, [12, 8, 12][k], 2, shade(a, 0.6))).join(""); break;
+    case "mushroomHat": out = shape("M18 44 Q20 6 64 6 Q108 6 110 44 Q64 36 18 44 Z", a, as, 2.5) + [[40, 22, 6], [64, 14, 5], [88, 24, 6], [52, 34, 3.5], [78, 34, 3.5]].map(([x, y, r]) => circ(x, y, r, "#fff")).join(""); break;
+    case "sunVisor": out = shape("M30 40 Q64 32 98 40 L98 46 Q64 38 30 46 Z", a, as, 1.5) + shape("M30 44 Q64 38 108 48 Q104 56 94 52 Q64 46 32 50 Z", shade(a, -0.12), as); break;
+    case "cowboy": out = shape("M12 42 Q20 34 30 38 Q64 46 98 38 Q108 34 116 42 Q100 54 64 50 Q28 54 12 42 Z", a, as, 2) + shape("M34 40 Q32 12 52 14 Q64 22 76 14 Q96 12 94 40 Q64 46 34 40 Z", a, as, 2.5) + `<path d="M35 36 Q64 42 93 36 L93 40 Q64 46 35 40 Z" fill="${acc}"/>`; break;
   }
   switch (c.headExtra) {
     case "goggles": out += ln("M28 40 Q64 30 100 40", 4, "#3a2a24") + circ(51, 35, 9, "#2b2330", "#a0702a", 3.5) + circ(77, 35, 9, "#2b2330", "#a0702a", 3.5) + ln("M60 35 L68 35", 3, "#3a2a24") + ln("M46 31 L50 35 M72 31 L76 35", 2, "#8a7fa0"); break;
     case "sunglassesUp": out += `<path d="M38 30 H60 Q59 40 50 40 Q40 40 38 30 Z M68 30 H90 Q88 40 78 40 Q69 40 68 30 Z" fill="#111"/>` + ln("M60 32 H68", 2.5, "#111"); break;
     case "foxMask": out += `<g transform="rotate(24 92 36)"><path d="M80 26 L82 14 L90 22 L98 22 L106 14 L106 28 Q108 44 93 50 Q78 44 80 26 Z" fill="#fff" stroke="#adb5bd" stroke-width="2"/><path d="M84 30 L90 32 M102 30 L96 32" stroke="#e63946" stroke-width="2.5" stroke-linecap="round"/><path d="M88 40 Q93 44 98 40" stroke="#e63946" stroke-width="2" fill="none"/></g>`; break;
-    case "clawClip": out += `<path d="M84 22 Q96 18 100 28 L96 30 Q92 24 86 26 Z" fill="${a}" stroke="${as}" stroke-width="1.5"/>` + ln("M88 24 L90 30 M92 23 L94 29 M96 24 L97 29", 1.2, as); break;
-    case "butterflyClips": out += [[40, 34], [52, 28], [88, 36]].map(([x, y]) => `<path d="M${x} ${y} Q${x - 6} ${y - 6} ${x - 6} ${y} Q${x - 6} ${y + 5} ${x} ${y} Q${x + 6} ${y - 6} ${x + 6} ${y} Q${x + 6} ${y + 5} ${x} ${y} Z" fill="${a}" fill-opacity=".85" stroke="${as}" stroke-width="1"/>`).join(""); break;
-    case "hairPins": out += ln("M84 30 L96 40 M96 30 L84 40", 2.5, a) + ln("M38 34 L48 34", 2.5, "#ffd166"); break;
-    case "ribbon": out += `<path d="M96 40 L104 34 L104 46 Z M96 40 L88 34 L88 46 Z" fill="${a}" stroke="${as}" stroke-width="1.2"/>` + ln("M96 40 L100 56 M96 40 L92 56", 2, a); break;
-    case "flowerClip": out += [0, 72, 144, 216, 288].map((d) => circ(36 + 5 * Math.cos((d * Math.PI) / 180), 40 + 5 * Math.sin((d * Math.PI) / 180), 4, a, "#fff", 1)).join("") + circ(36, 40, 2.5, "#ffd166"); break;
+    case "clawClip": out += `<path d="M84 22 Q96 18 100 28 L96 30 Q92 24 86 26 Z" fill="${acc}" stroke="${accs}" stroke-width="1.5"/>` + ln("M88 24 L90 30 M92 23 L94 29 M96 24 L97 29", 1.2, as); break;
+    case "butterflyClips": out += [[40, 34], [52, 28], [88, 36]].map(([x, y]) => `<path d="M${x} ${y} Q${x - 6} ${y - 6} ${x - 6} ${y} Q${x - 6} ${y + 5} ${x} ${y} Q${x + 6} ${y - 6} ${x + 6} ${y} Q${x + 6} ${y + 5} ${x} ${y} Z" fill="${acc}" fill-opacity=".85" stroke="${accs}" stroke-width="1"/>`).join(""); break;
+    case "hairPins": out += ln("M84 30 L96 40 M96 30 L84 40", 2.5, acc) + ln("M38 34 L48 34", 2.5, "#ffd166"); break;
+    case "ribbon": out += `<path d="M96 40 L104 34 L104 46 Z M96 40 L88 34 L88 46 Z" fill="${acc}" stroke="${accs}" stroke-width="1.2"/>` + ln("M96 40 L100 56 M96 40 L92 56", 2, acc); break;
+    case "flowerClip": out += [0, 72, 144, 216, 288].map((d) => circ(36 + 5 * Math.cos((d * Math.PI) / 180), 40 + 5 * Math.sin((d * Math.PI) / 180), 4, acc, "#fff", 1)).join("") + circ(36, 40, 2.5, "#ffd166"); break;
     case "sakura": out += [0, 72, 144, 216, 288].map((d) => `<ellipse cx="${92 + 5 * Math.cos((d * Math.PI) / 180)}" cy="${34 + 5 * Math.sin((d * Math.PI) / 180)}" rx="3.5" ry="2.5" transform="rotate(${d} ${92 + 5 * Math.cos((d * Math.PI) / 180)} ${34 + 5 * Math.sin((d * Math.PI) / 180)})" fill="#ffc8dd" stroke="#ff8fab" stroke-width=".8"/>`).join("") + circ(92, 34, 1.8, "#ff4d8d"); break;
     case "starClip": out += star(90, 34, 7, "#ffd166", "#e8a800"); break;
+    case "twinBows": out += [[34, 36], [94, 36]].map(([x, y]) => `<path d="M${x} ${y} L${x - 9} ${y - 6} Q${x - 12} ${y} ${x - 9} ${y + 6} Z M${x} ${y} L${x + 9} ${y - 6} Q${x + 12} ${y} ${x + 9} ${y + 6} Z" fill="${acc}" stroke="${accs}" stroke-width="1.4" stroke-linejoin="round"/>` + circ(x, y, 2.4, shade(acc, -0.15), accs, 1) + ln(`M${x - 1} ${y + 2} L${x - 4} ${y + 12} M${x + 1} ${y + 2} L${x + 4} ${y + 12}`, 1.6, acc)).join(""); break;
+    case "pearlClips": out += [[36, 40], [42, 34], [48, 30], [86, 32], [92, 38]].map(([x, y]) => circ(x, y, 2.4, "#fffaf0", "#d6ccc2", 0.8)).join(""); break;
+    case "headScarf": out += shape("M30 42 Q30 18 64 16 Q98 18 98 42 Q64 34 30 42 Z", acc, accs, 2) + `<path d="M${30} 42 Q24 50 20 60 Q28 58 32 50 Z" fill="${acc}" stroke="${accs}" stroke-width="1.2"/>` + [44, 56, 68, 80].map((x) => circ(x, 28, 1.6, "#fff")).join(""); break;
     case "sprout": out += ln("M64 22 V10", 2.5, "#2f9e44") + shape("M64 14 Q54 10 52 2 Q62 2 64 14 Z", "#69db7c", "#2f9e44", 1.5) + shape("M64 12 Q72 8 76 0 Q66 0 64 12 Z", "#8ce99a", "#2f9e44", 1.5); break;
   }
   return out;
@@ -803,6 +891,9 @@ function held(c: AvatarConfig, p: Pose): string {
     case "bouquet": return at(`<path d="M-2 -6 L10 -6 L5 4 Z" fill="#d4a373" stroke="#8b5e3c" stroke-width="1"/>${[[0, -10, "#ffc8dd"], [5, -13, "#fff3b0"], [10, -10, "#cdb4db"], [3, -7, "#ffafcc"], [8, -7, "#bde0fe"]].map(([cx, cy, col]) => circ(cx as number, cy as number, 3, col as string, "#fff", 0.8)).join("")}`);
     case "microphone": return at(`<rect x="2" y="-8" width="4" height="12" rx="1.5" fill="#343a40"/>${circ(4, -11, 4.5, "#adb5bd", "#495057", 1.2)}${ln("M1 -12 H7 M1 -10 H7", 0.7, "#495057")}`);
     case "paintbrush": return at(`<g transform="rotate(25)">${ln("M3 4 V-18", 2.5, "#c9a227")}<rect x="1.5" y="-22" width="3" height="4" fill="#adb5bd"/><path d="M1.5 -22 Q3 -30 4.5 -22 Z" fill="${a}"/></g>`);
+    case "matcha": return at(`<path d="M-1 -14 L9 -14 L8 2 L0 2 Z" fill="#b2f2bb" stroke="#2f9e44" stroke-width="1.2" opacity=".95"/><rect x="0" y="-12" width="8" height="5" fill="#f8f9fa" opacity=".8"/><rect x="-1.5" y="-16" width="11" height="3" rx="1" fill="#f8f9fa" stroke="#adb5bd" stroke-width=".8"/>${ln("M5 -16 L7 -22", 1.8, "#2f9e44")}`);
+    case "tumbler": return at(`<path d="M-2 -20 L10 -20 L8 2 L0 2 Z" fill="${a}" stroke="${as}" stroke-width="1.2"/><rect x="-3" y="-23" width="14" height="4" rx="1.5" fill="${shade(a, -0.2)}"/>${ln("M7 -23 L9 -30", 2, "#f8f9fa")}<path d="M10 -16 Q15 -14 15 -9 Q15 -4 9 -4" fill="none" stroke="${as}" stroke-width="2"/>`);
+    case "digicam": return at(`<rect x="-4" y="-12" width="16" height="11" rx="2" fill="#ced4da" stroke="#495057" stroke-width="1.2"/>${circ(4, -6.5, 3.2, "#343a40", "#212529", 1)}${circ(4, -6.5, 1.4, "#74c0fc")}<rect x="8" y="-11" width="3" height="2" fill="#fff"/>`);
     case "lollipop": return at(`${ln("M3 2 V-14", 1.8, "#f8f9fa")}${circ(3, -19, 6, a, as, 1.2)}<path d="M3 -19 m-3 0 a3 3 0 1 1 6 0" stroke="#fff" stroke-width="1.4" fill="none"/>`);
     default: return "";
   }
@@ -811,7 +902,7 @@ function held(c: AvatarConfig, p: Pose): string {
 function buddy(c: AvatarConfig, frame: number): string {
   if (c.buddy === "none") return "";
   const bob = [0, -2, -3, -2][frame % 4];
-  const x = 15, y = 30 + bob, a = c.accentColor;
+  const x = 15, y = 30 + bob, a = c.accentColor, as2 = shade(a, -0.35);
   const at = (inner: string) => `<g transform="translate(${x} ${y})">${inner}</g>`;
   const eyesAt = (dx: number, dy: number, gap = 4) => circ(dx - gap / 2, dy, 1, INK) + circ(dx + gap / 2, dy, 1, INK);
   switch (c.buddy) {
@@ -823,6 +914,9 @@ function buddy(c: AvatarConfig, frame: number): string {
     case "star": return at(`${star(0, 0, 9, "#ffd166", "#e8a800")}${eyesAt(0, -0.5, 4)}${ln("M-1.5 2 Q0 3 1.5 2", 0.8, INK)}`);
     case "cloud": return at(`${circ(-5, 1, 5, "#fff", "#ced4da", 1)}${circ(1, -3, 6, "#fff", "#ced4da", 1)}${circ(6, 1, 5, "#fff", "#ced4da", 1)}<rect x="-5" y="1" width="11" height="5" fill="#fff"/>${eyesAt(0, 0)}`);
     case "frog": return at(`<ellipse cx="0" cy="2" rx="9" ry="6.5" fill="#80ed99" stroke="#2f9e44" stroke-width="1.2"/>${circ(-4, -4, 3, "#80ed99", "#2f9e44", 1)}${circ(4, -4, 3, "#80ed99", "#2f9e44", 1)}${circ(-4, -4, 1.2, INK)}${circ(4, -4, 1.2, INK)}${ln("M-3 3 Q0 5 3 3", 0.9, "#2f9e44")}`);
+    case "kitty": return at(`<ellipse cx="0" cy="2" rx="8" ry="6.5" fill="${shade(a, 0.5)}" stroke="${as2}" stroke-width="1.2"/><path d="M-7 -2 L-6 -9 L-2 -4 Z M7 -2 L6 -9 L2 -4 Z" fill="${shade(a, 0.5)}" stroke="${as2}" stroke-width="1"/>${eyesAt(0, 0)}${ln("M-1 3 Q0 4 1 3", 0.8, INK)}${ln("M-9 2 L-5 2.5 M9 2 L5 2.5", 0.6, INK)}`);
+    case "puppy": return at(`<ellipse cx="0" cy="2" rx="8" ry="6.5" fill="#e9d5bd" stroke="#8b5e3c" stroke-width="1.2"/><ellipse cx="-7" cy="1" rx="2.6" ry="5" fill="#8b5e3c"/><ellipse cx="7" cy="1" rx="2.6" ry="5" fill="#8b5e3c"/>${eyesAt(0, 0)}${circ(0, 3, 1.2, INK)}<path d="M-1 5 Q0 8 1 5" fill="#ff8fa3"/>`);
+    case "bunny": return at(`<ellipse cx="0" cy="3" rx="7.5" ry="6" fill="#fff" stroke="#ced4da" stroke-width="1.2"/><ellipse cx="-3" cy="-7" rx="2" ry="6" fill="#fff" stroke="#ced4da" stroke-width="1"/><ellipse cx="3" cy="-7" rx="2" ry="6" fill="#fff" stroke="#ced4da" stroke-width="1"/>${eyesAt(0, 2)}${circ(0, 4.5, 0.9, "#ff8fa3")}`);
     case "drone": return at(`<rect x="-6" y="-2" width="12" height="6" rx="2" fill="#495057"/>${ln("M-6 -2 L-10 -6 M6 -2 L10 -6", 1.5, "#495057")}<ellipse cx="-10" cy="-7" rx="5" ry="1.2" fill="#adb5bd"/><ellipse cx="10" cy="-7" rx="5" ry="1.2" fill="#adb5bd"/>${circ(0, 1, 1.6, "#4cc9f0")}`);
     default: return "";
   }
@@ -840,6 +934,9 @@ function aura(c: AvatarConfig, frame: number): string {
     case "flames": return [[30, 112], [98, 112], [20, 104], [108, 104]].map(([x, y], k) => `<path d="M${x} ${y} Q${x - 6} ${y - 8} ${x} ${y - 16 - ((t + k) % 2) * 3} Q${x + 6} ${y - 8} ${x} ${y} Z" fill="#f77f00" opacity=".75"/><path d="M${x} ${y} Q${x - 3} ${y - 5} ${x} ${y - 9} Q${x + 3} ${y - 5} ${x} ${y} Z" fill="#ffd166"/>`).join("");
     case "snow": return spots.map(([x, y]) => circ(x, y + t * 2, 1.8, "#fff", "#ced4da", 0.6)).join("");
     case "petals": return spots.map(([x, y], k) => `<ellipse cx="${x}" cy="${y + t * 2}" rx="3" ry="1.8" transform="rotate(${k * 40 + t * 20} ${x} ${y + t * 2})" fill="#ffc8dd" stroke="#ff8fab" stroke-width=".6"/>`).join("");
+    case "stars": return spots.map(([x, y], k) => ((t + k) % 2 ? star(x, y, k % 2 ? 2.5 : 4, "#fff", "#ffd43b") : circ(x, y, 1.2, "#fff3bf"))).join("");
+    case "rain": return `<g opacity=".9">${circ(52, 6, 7, "#ced4da")}${circ(62, 3, 8, "#ced4da")}${circ(73, 6, 7, "#ced4da")}<rect x="50" y="6" width="25" height="6" fill="#ced4da"/>${[54, 60, 66, 72].map((x, k) => ln(`M${x} ${15 + ((t + k) % 4) * 3} l-1.5 4`, 1.4, "#74c0fc")).join("")}</g>`;
+    case "bows": return spots.slice(0, 4).map(([x, y]) => `<path d="M${x} ${y} L${x - 5} ${y - 3} L${x - 5} ${y + 3} Z M${x} ${y} L${x + 5} ${y - 3} L${x + 5} ${y + 3} Z" fill="${a}"/>`).join("");
     case "glitch": return [[20, 40 + t * 6], [100, 70 - t * 5], [26, 96 - t * 4]].map(([x, y], k) => `<rect x="${x}" y="${y}" width="${10 + k * 4}" height="2" fill="${k % 2 ? "#4cc9f0" : "#ff4d8d"}" opacity=".8"/>`).join("");
     default: return "";
   }
@@ -856,6 +953,21 @@ function effects(kind: string | null, hand?: string): string {
     case "question": return `<text x="102" y="36" font-family="Arial" font-weight="bold" font-size="26" fill="#fa5252" stroke="#fff" stroke-width="1">?</text>`;
     case "bang": return `<text x="100" y="34" font-family="Arial" font-weight="bold" font-size="28" fill="#ff8a3d" stroke="#fff" stroke-width="1">!</text>`;
     case "notes": return `<text x="12" y="40" font-family="Arial" font-size="18" fill="#a88be8">♪</text><text x="104" y="30" font-family="Arial" font-size="16" fill="#ee8fb4">♫</text>`;
+    case "dots1": case "dots2": case "dots3": {
+      const n = Number(kind.slice(4));
+      return [[100, 40, 3], [108, 30, 4], [118, 18, 5]].slice(0, n).map(([x, y, r]) => circ(x, y, r, "#fff", "#8a6f62", 1.5)).join("");
+    }
+    case "hearts1": return heart(18, 40, 6, "#ff4d8d") + heart(108, 30, 5, "#ffafcc");
+    case "hearts2": return heart(22, 30, 5, "#ffafcc") + heart(112, 42, 6, "#ff4d8d") + heart(100, 16, 4, "#ff4d8d");
+    case "achoo": return `<text x="70" y="38" font-family="Arial" font-weight="bold" font-size="14" fill="#4dabf7" stroke="#fff" stroke-width=".8">achoo!</text>` + circ(104, 52, 2, "#a5d8ff") + circ(112, 58, 1.6, "#a5d8ff");
+    case "haha1": return `<text x="94" y="34" font-family="Arial" font-weight="bold" font-size="14" fill="#f59f00" stroke="#fff" stroke-width=".8">ha</text>`;
+    case "haha2": return `<text x="96" y="28" font-family="Arial" font-weight="bold" font-size="14" fill="#f59f00" stroke="#fff" stroke-width=".8">ha</text><text x="8" y="40" font-family="Arial" font-weight="bold" font-size="13" fill="#f59f00" stroke="#fff" stroke-width=".8">ha</text>`;
+    case "stars0": case "stars1": case "stars2": case "stars3": {
+      const t = Number(kind.slice(5));
+      return [0, 1, 2].map((k) => { const a = ((t * 30 + k * 120) * Math.PI) / 180; return star(64 + Math.cos(a) * 26, 22 + Math.sin(a) * 7, 5); }).join("");
+    }
+    case "camera": return `<g transform="translate(100 64)"><rect x="-10" y="-8" width="20" height="14" rx="3" fill="#495057" stroke="#212529" stroke-width="1.2"/><circle cx="0" cy="-1" r="4.5" fill="#74c0fc" stroke="#212529" stroke-width="1.2"/><rect x="4" y="-11" width="5" height="3" rx="1" fill="#212529"/></g>`;
+    case "flash": return `<g transform="translate(100 64)"><rect x="-10" y="-8" width="20" height="14" rx="3" fill="#495057" stroke="#212529" stroke-width="1.2"/><circle cx="0" cy="-1" r="4.5" fill="#fff" stroke="#212529" stroke-width="1.2"/></g>` + star(108, 48, 12, "#fff9db", "#ffd43b") + star(118, 38, 6, "#fff", "#ffd43b");
     default: return "";
   }
 }

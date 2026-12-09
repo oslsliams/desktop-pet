@@ -10,13 +10,14 @@ const TRICK_ICON: Record<string, string> = { "convert-jpg": "image", "convert-pn
 type Anim =
   | "idle" | "walk" | "sleep" | "happy" | "confused" | "eating" | "fall" | "held"
   | "sit" | "dangle" | "climb" | "wave" | "yawn" | "dance" | "look" | "surprised"
-  | "run" | "crouch" | "jump" | "land" | "roll" | "ledge" | "mantle" | "perch" | "slide";
+  | "run" | "crouch" | "jump" | "land" | "roll" | "ledge" | "mantle" | "perch" | "slide"
+  | "think" | "talk" | "love" | "stretch" | "sneeze" | "laugh" | "dizzy" | "snap";
 interface AnimInfo { row: number; frames: number; fps: number; anchors?: { x: number; y: number }[]; necks?: { x: number; y: number }[] }
 interface Skin { name: string; manifest: { frameSize: number; hatScale?: number; scarf?: { color: string; edge: string } | null; animations: Record<string, AnimInfo> }; sheet: string }
 /** Runner moves come straight from the physics loop and beat mood animations. */
 const PHYS_FIRST = ["held", "fall", "climb", "run", "crouch", "jump", "land", "roll", "ledge", "mantle", "slide"];
 interface MenuTrick { id: string; name: string; icon: string; asksTargetMB: boolean }
-type BubbleAction = { label: string; kind: "reveal" | "open" | "copy" | "undo" | "run" | "dismiss" | "ignore"; payload?: any };
+type BubbleAction = { label: string; kind: "reveal" | "open" | "copy" | "undo" | "run" | "dismiss" | "ignore" | "reply" | "update"; payload?: any };
 interface Bubble { text: string; actions?: BubbleAction[]; error?: boolean; suggestion?: { kind: string; files: string[] } }
 interface PetState {
   busy: boolean;
@@ -47,6 +48,11 @@ export function Pet() {
   const hatRef = useRef<HTMLImageElement>(null);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [bubble, setBubble] = useState<Bubble | null>(null);
+  // While a conversation is waiting for your reply, passing remarks must not replace it.
+  const talking = useRef(false);
+  useEffect(() => {
+    talking.current = !!bubble?.actions?.some((a) => a.kind === "reply");
+  }, [bubble]);
   const [menu, setMenu] = useState<{ files: string[]; bytes: number; tricks: MenuTrick[] } | null>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [askMB, setAskMB] = useState<{ id: string; files: string[] } | null>(null);
@@ -91,7 +97,7 @@ export function Pet() {
     const next = typeof b === "string" ? { text: b } : b;
     setBubble(next);
     window.clearTimeout(bubbleTimer.current);
-    const life = ms ?? (next.suggestion ? 30000 : next.actions?.length ? 12000 : next.error ? 9000 : 5000);
+    const life = ms ?? (next.suggestion ? 30000 : next.actions?.some((a) => a.kind === "reply") ? 20000 : next.actions?.length ? 12000 : next.error ? 9000 : 5000);
     bubbleTimer.current = window.setTimeout(() => setBubble(null), life);
   }, []);
 
@@ -162,6 +168,7 @@ export function Pet() {
       }),
       // A line of dialogue that doesn't interrupt what he's doing.
       api.on("pet:say", (m: { text: string; anim?: Anim }) => {
+        if (talking.current) return;
         if (m.anim) play(m.anim, 2200);
         say(m.text, Math.min(7000, 2600 + m.text.length * 45));
       }),
@@ -189,7 +196,7 @@ export function Pet() {
   }, [state]);
 
   // Frame ticker (paused while the screen is locked; slower with reduced motion).
-  const moodAnim = ["happy", "eating", "confused", "wave"].includes(anim);
+  const moodAnim = ["happy", "eating", "confused", "wave", "think", "talk", "love", "laugh", "dizzy", "snap", "surprised"].includes(anim);
   const shownAnim: Anim =
     phys.anim && PHYS_FIRST.includes(phys.anim)
       ? phys.anim
@@ -202,13 +209,16 @@ export function Pet() {
   useEffect(() => {
     if (!info || asleep) return;
     // Battery saver plays a little slower; reduced motion slower still.
-    const fps = reduceMotion ? Math.min(info.fps, 2) : saver ? Math.max(1, info.fps * 0.7) : info.fps;
+    // At most 10 fps: every new frame makes the window re-composite, and chunky frames suit the style.
+    // Standing idle (most of the time): a slow 2.5 fps breath. Each frame costs a redraw.
+    const base = shownAnim === "idle" ? Math.min(info.fps, 2.5) : info.fps;
+    const fps = reduceMotion ? Math.min(base, 2) : Math.min(10, saver ? Math.max(1, base * 0.7) : base);
     const id = window.setInterval(() => {
       frameRef.current = (frameRef.current + 1) % info.frames;
       drawFrame.current(frameRef.current);
     }, 1000 / fps);
     return () => window.clearInterval(id);
-  }, [info, asleep, reduceMotion, saver]);
+  }, [info, asleep, reduceMotion, saver, shownAnim]);
 
   // Falling asleep when ignored (walking/wandering now lives in the physics loop).
   useEffect(() => {
@@ -296,14 +306,49 @@ export function Pet() {
     if (!p) return;
     if (p.moved) api.dragEnd();
     else if (!menu) {
-      play("happy", 1200);
-      api.speech("hello").then((t: string | null) => say(t, 2500));
+      // Wait a beat: if a second click follows, it's a double-click (chat), not a poke.
+      window.clearTimeout(clickTimer.current);
+      clickTimer.current = window.setTimeout(() => {
+        play("happy", 1200);
+        api.speech("hello").then((t: string | null) => say(t, 2500));
+      }, 260);
     }
   };
+  const clickTimer = useRef<number | undefined>(undefined);
+  // Double-click: chat with him.
   const onDoubleClick = () => {
+    window.clearTimeout(clickTimer.current);
+    setShelfOpen(false);
+    play("wave", 1400);
+    api.openChat();
+  };
+  const toggleShelf = () => {
+    // Empty shelf: just a short hint (6 s), not a panel that stays open.
+    if (!state?.shelf) {
+      setShelfOpen(false);
+      return say("Shelf's empty. Drop files on me and pick “Hold on shelf”, or hold ⌥ while dropping.", 6000);
+    }
     refreshShelf();
     setShelfOpen((o) => !o);
   };
+
+  // Backup releases for dragging: letting go anywhere, losing the pointer, or the window losing
+  // focus all count as dropping him, so he can never stay stuck to the cursor.
+  useEffect(() => {
+    const release = () => {
+      const p = pointer.current;
+      pointer.current = null;
+      if (p?.moved) api.dragEnd();
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("blur", release);
+    };
+  }, []);
 
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -344,9 +389,11 @@ export function Pet() {
     switch (a.kind) {
       case "reveal": api.reveal(a.payload); break;
       case "open": api.open(a.payload); break;
+      case "update": api.updateNow(); break;
       case "copy": api.copy(a.payload); say("Copied!", 1500); return;
       case "undo": api.undo(a.payload); break;
       case "ignore": api.ignoreSuggestion(a.payload); break;
+      case "reply": talking.current = false; api.talkReply(a.payload); break;
       case "run":
         if (a.payload?.trickId) api.run({ id: a.payload.trickId, files: a.payload.files, targetMB: a.payload.targetMB, fromSuggestion: true });
         else api.bubbleRun(a.payload);
@@ -477,9 +524,9 @@ export function Pet() {
               <>
                 {bubble!.text}
                 {bubble!.actions && (
-                  <div className="bubble-actions">
+                  <div className={`bubble-actions ${bubble!.actions.some((a) => a.kind === "reply") ? "replies" : ""}`}>
                     {bubble!.actions.map((a, i) => (
-                      <button key={i} className={a.kind === "dismiss" || a.kind === "ignore" ? "quiet" : ""} onClick={(e) => (e.stopPropagation(), doAction(a))}>
+                      <button key={i} className={a.kind === "dismiss" || a.kind === "ignore" ? "quiet" : a.kind === "reply" ? "reply" : ""} onClick={(e) => (e.stopPropagation(), doAction(a))}>
                         {a.label}
                       </button>
                     ))}
@@ -514,7 +561,7 @@ export function Pet() {
             size={SPRITE}
             face={peekFace === -1 ? -1 : 1}
             anim={shownAnim}
-            still={reduceMotion || asleep}
+            still={reduceMotion || asleep || !!phys.wall /* on a wall: it hangs still (saves redraws) */}
           />
         )}
         <div
@@ -546,7 +593,7 @@ export function Pet() {
           }
         />
         {state && state.shelf > 0 && (
-          <button ref={badgeRef} className="shelf-badge" onClick={onDoubleClick} title="Your shelf">
+          <button ref={badgeRef} className="shelf-badge" onClick={toggleShelf} title="Your shelf">
             <Icon name="shelf" size={16} /> {state.shelf}
           </button>
         )}

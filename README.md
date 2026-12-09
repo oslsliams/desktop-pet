@@ -1,5 +1,7 @@
 # Desktop Pet
 
+<p align="center"><img src="docs/logo/logo-512.png" width="160" alt="Desktop Pet logo"></p>
+
 A little character you design yourself, living on your desktop and running it like a parkour course. It sprints across your windows, makes precise jumps, catches ledges, climbs window sides, wall-jumps with a flip and rolls out of big drops, scarf trailing behind. It also does handy file chores.
 
 Free, offline, no account. Mac and Windows.
@@ -44,6 +46,10 @@ The app isn't code-signed yet, so your system will warn you the first time:
 - Compress images and videos ("small enough to email", or a size you pick)
 - Merge PDFs, video → MP3, MP3 + image → MP4
 - Tidy Downloads into folders by type
+- **Chat** (double-click, or ⌘⌥K): ask anything. Commands and quick questions are answered instantly; on a Mac with Apple Intelligence, everything else uses Apple's on-device model. Nothing leaves your computer.
+- **Knows what you're up to**: comments on the site or app in front (YouTube, GitHub, Docs, shopping…). It reads only the site name, keeps nothing, and skips private, banking and health pages. You can turn it off in Settings.
+- **Updates from the app**: right-click → Check for updates.
+- **Screenshot skills**: "When I take a screenshot, copy it to my clipboard" (or resize, convert, file it away).
 - **Teach a Trick** in plain English: it fills in the steps, you check the preview and save. No AI, no API key.
 - **Feed** it junk files (old screenshots, duplicates, installers): they go to its tummy, not the bin, and you can spit them back out.
 

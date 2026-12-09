@@ -5,7 +5,7 @@ import "./profile"; // must stay first
 import fs from "node:fs";
 import path from "node:path";
 import {
-  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, MenuItemConstructorOptions,
+  app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, MenuItemConstructorOptions,
   nativeImage, nativeTheme, Notification, powerMonitor, screen, shell, Tray,
 } from "electron";
 import ffmpegStatic from "ffmpeg-static";
@@ -20,13 +20,20 @@ import { AVATAR_SKIN, renderAvatarSkin } from "./avatar-render";
 import { PlayController } from "./play/controller";
 import { FULL, favoriteFood, findSnacks, foodFor, fullnessNow, hungerLabel, FileInfo } from "../shared/feed";
 import { LENGTHS, ZONES, rollExpedition } from "../shared/world";
-import { BarkContext, newMemory, pickBark } from "../shared/barks";
+import { BarkContext, isMeetingApp, newMemory, pickBark } from "../shared/barks";
+import { Activity, classifyApp, classifyTab, describeActivity, isBrowserApp, newTrack, track } from "../shared/activity";
+import { macTab, stopForeground, winForeground } from "./tabs";
+import { REPO, checkForUpdate, download, installMacZip, installWindows, type Update } from "./updater";
+import { CONVERSATIONS, Memory, TalkContext, answer, bondLevel, BOND_LEVELS, favouriteApp, fillTalk, pickConversation, recordEvent, recordPresence, rollDay, sanitizeBond, writeJournal } from "../shared/bond";
 import { randomUUID } from "node:crypto";
+import { Brain } from "./brain";
+import { screenshotFolder, watchScreenshots } from "./screenshots";
+import { brainInstructions, pocketReply, shrug, type PocketContext } from "../shared/pocket";
 import { safeMove } from "./safety";
-import { STARTER_AVATAR, sanitizeAvatar } from "../shared/avatar";
+import { ANIMS, STARTER_AVATAR, sanitizeAvatar } from "../shared/avatar";
 import * as store from "./store";
 import { sanitizeSettingsPatch } from "./settings-sanitize";
-import { SavedTrick, Trick, TrickSchema, trickMatches } from "../shared/trick";
+import { SavedTrick, Trick, TrickSchema, extOf, sameType, trickMatches } from "../shared/trick";
 import {
   ACHIEVEMENTS, HATS, ITEMS, XP, bumpStreak, dayKey, levelFor, levelProgress, rollItem, unlockedHats,
 } from "../shared/progress";
@@ -75,16 +82,27 @@ function createPet() {
     frame: false,
     resizable: false,
     hasShadow: false,
-    skipTaskbar: true,
+    // Windows: keep a taskbar button, so he can always be found (and Win+D can't lose him for good).
+    skipTaskbar: process.platform !== "win32",
+    title: s.petName,
+    icon: process.platform === "win32" ? appIcon() : undefined,
     alwaysOnTop: true,
     fullscreenable: false,
+    minimizable: process.platform !== "win32",
     focusable: true,
     backgroundColor: "#00000000",
     webPreferences: { preload: preload(), contextIsolation: true, sandbox: false, spellcheck: false },
   });
-  pet.setAlwaysOnTop(true, "floating");
+  pet.setAlwaysOnTop(true, TOP_LEVEL);
   pet.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   pet.setIgnoreMouseEvents(true, { forward: true });
+  if (process.platform === "win32") {
+    // Windows minimises every window on Win+D / "Show desktop" and when its taskbar button is
+    // clicked, and drops "always on top" when other apps grab it. Undo all of that straight away.
+    pet.on("minimize", () => setTimeout(() => (pet?.restore(), reassertPet()), 50));
+    pet.on("always-on-top-changed", (_e, on) => on || setTimeout(reassertPet, 50));
+    pet.on("hide", () => hiddenOnPurpose || setTimeout(reassertPet, 300));
+  }
   pet.setOpacity(s.opacity);
   rendererUrl(pet, "pet");
   pet.on("closed", () => (pet = null));
@@ -107,13 +125,15 @@ function startClickThroughWatcher() {
     const b = pet.getBounds();
     const x = c.x - b.x;
     const y = c.y - b.y;
-    const hit = hitRects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    // While you're holding him, the window must keep catching the mouse, or your release goes
+    // to the app underneath and he stays stuck to the cursor.
+    const hit = !!play?.isHeld() || hitRects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     if (hit !== interactive) {
       interactive = hit;
       pet.setIgnoreMouseEvents(!hit, { forward: true });
     }
     const near = x > -120 && y > -120 && x < b.width + 120 && y < b.height + 120;
-    return near || interactive ? 30 : saverOn() ? 300 : 150;
+    return near || interactive || play?.isHeld() ? 30 : saverOn() ? 400 : 250;
   };
   const loop = () => setTimeout(() => loop(), check());
   loop();
@@ -160,8 +180,10 @@ function startPlay() {
     savePosition: (x, y) => store.updateSettings({ position: { x, y } }),
     onEvent: (event, data) => {
       if (["grabbed", "thrown"].includes(event)) touched();
+      remember(event, data);
+      if (event === "arrived" || event === "direct-fail" || event === "follow-end") return void bark(event, {}, {});
       // Direct reactions always get a line; things he does on his own only sometimes.
-      const prompted = ["grabbed", "thrown", "ride", "floor-gone"].includes(event);
+      const prompted = ["grabbed", "thrown", "ride", "floor-gone", "dizzy"].includes(event);
       if (prompted || Math.random() < 0.35) bark(event, data ?? {}, { unprompted: !prompted });
     },
     isLateNight: () => {
@@ -179,11 +201,29 @@ function startPlay() {
 function reassertPet() {
   if (!pet || pet.isDestroyed()) return;
   if (store.getWorld().expedition || focus.mode === "adventure") return;
-  pet.setAlwaysOnTop(true, "floating");
+  if (pet.isMinimized()) pet.restore();
+  // Lost off every screen (unplugged monitor, DPI change on Windows)? Bring him back.
+  const b = pet.getBounds();
+  const onScreen = screen.getAllDisplays().some((d) => b.x + b.width > d.bounds.x + 20 && b.x < d.bounds.x + d.bounds.width - 20 && b.y + b.height > d.bounds.y + 20 && b.y < d.bounds.y + d.bounds.height - 20);
+  if (!onScreen) {
+    const p = clampToScreen(b.x, b.y);
+    pet.setPosition(Math.round(p.x) | 0, Math.round(p.y) | 0);
+    if (!screen.getAllDisplays().some((d) => p.x >= d.bounds.x - PET_W && p.x <= d.bounds.x + d.bounds.width)) resetPosition();
+  }
+  pet.setAlwaysOnTop(true, TOP_LEVEL);
   pet.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  if (!hiddenOnPurpose) pet.showInactive(); // respect "Hide pet"
+  // Mac can report him visible after dropping him, so always re-show there; on Windows only when hidden.
+  if (!hiddenOnPurpose && (process.platform !== "win32" || !pet.isVisible())) pet.showInactive(); // respect "Hide pet"
 }
 let hiddenOnPurpose = false;
+/** Windows needs the strongest level to stay above the taskbar and full-screen apps. */
+const TOP_LEVEL = process.platform === "win32" ? "screen-saver" : "floating";
+
+/** The app icon (the logo), shipped in assets/icon. */
+function appIcon() {
+  const base = app.isPackaged ? path.join(process.resourcesPath, "assets") : path.join(app.getAppPath(), "assets");
+  return nativeImage.createFromPath(path.join(base, "icon", "icon.png"));
+}
 
 function togglePet(show?: boolean) {
   if (!pet) return;
@@ -211,7 +251,7 @@ function line(event: SpeechEvent): string {
   return lines[Math.floor(Math.random() * lines.length)];
 }
 
-type BubbleAction = { label: string; kind: "reveal" | "open" | "copy" | "undo" | "run" | "dismiss" | "ignore"; payload?: unknown };
+type BubbleAction = { label: string; kind: "reveal" | "open" | "copy" | "undo" | "run" | "dismiss" | "ignore" | "reply" | "update"; payload?: unknown };
 
 /**
  * Make the pet react. `important` messages (results, errors) always show unless
@@ -262,6 +302,8 @@ function barkContext(extra: Partial<BarkContext> = {}): BarkContext {
     level: levelFor(p.xp),
     onBattery,
     minutesIgnored: (Date.now() - lastInteraction) / 60_000,
+    app: frontAppName(),
+    ...(activity?.a && activity.a.kind !== "private" ? { activity: activity.a.kind, site: activity.a.site, tags: activity.a.tags, onMinutes: activity.minutes } : {}),
     ...extra,
   };
 }
@@ -273,8 +315,10 @@ function barkContext(extra: Partial<BarkContext> = {}): BarkContext {
 function bark(event: string, extra: Partial<BarkContext> = {}, opts: { unprompted?: boolean; anim?: string } = {}) {
   const st = store.getSettings();
   if (st.speech === "off" || isPaused()) return;
-  if (opts.unprompted && (!chatterAllowed() || Date.now() - lastUnprompted < 45_000)) return;
+  if (opts.unprompted && (!chatterAllowed() || Date.now() - lastUnprompted < 45_000 || isMeetingApp(frontAppName()) || activity?.a?.kind === "meeting")) return;
   if (!opts.unprompted && st.speech === "less" && !["back", "hello"].includes(event)) return;
+  // A conversation is waiting for a reply: don't talk over it (and don't burn the line).
+  if (openConv && Date.now() - openConv.at < 20_000) return;
   const text = pickBark(event, barkContext(extra), barkMemory);
   if (!text) return;
   if (opts.unprompted) lastUnprompted = Date.now();
@@ -283,8 +327,19 @@ function bark(event: string, extra: Partial<BarkContext> = {}, opts: { unprompte
 
 // You stepping away and coming back (system idle time, no keystroke logging).
 let userAway: { since: number } | null = null;
+let presenceTicks = 0;
 function checkPresence() {
-  const idle = powerMonitor.getSystemIdleTime();
+  // Developer aid: `--debug-awake` pretends you're always at the computer (for measuring while you're away).
+  const idle = process.argv.includes("--debug-awake") ? 0 : powerMonitor.getSystemIdleTime();
+  // Memory: count time you're here (once a minute) and notice when you're late or early.
+  if (!userAway && idle < 120 && ++presenceTicks >= 6) {
+    presenceTicks = 0;
+    checkDay();
+    const when = recordPresence(mem, new Date().getHours(), 1);
+    memDirty = true;
+    if (when === "late") lateToday = true;
+    if (when) setTimeout(() => bark(when === "late" ? "late-today" : "early-today"), 4000);
+  }
   if (!userAway && idle >= 300 && focus.mode === "idle" && !store.getWorld().expedition) {
     userAway = { since: Date.now() - idle * 1000 };
     if (play) play.asleep = true;
@@ -296,16 +351,442 @@ function checkPresence() {
     if (play) play.asleep = false;
     send("pet:force-sleep", false);
     touched();
-    setTimeout(() => bark("back", { awayMinutes: minutes }, { anim: "wave" }), 600);
+    lastAwayMinutes = minutes;
+    setTimeout(() => (minutes >= 60 && startConversation("away")) || bark("back", { awayMinutes: minutes }, { anim: "wave" }), 600);
   }
 }
 
 // Rare ambient remarks.
 function scheduleAmbient() {
   setTimeout(() => {
-    if (!userAway && pet?.isVisible() && play?.mode === "idle") bark("ambient", {}, { unprompted: true });
+    if (!userAway && pet?.isVisible() && play?.mode === "idle") {
+      // Now and then, start a conversation instead of a one-liner (at most every 20 minutes).
+      if (Date.now() - lastConvAt > 20 * 60_000 && Math.random() < 0.35 && chatterAllowed()) startConversation();
+      else void senseActivity().then((a) => {
+        // Something to say about what you're doing? That beats a generic line.
+        if (a && a.kind !== "private" && a.kind !== "browsing" && Math.random() < 0.6) {
+          const before = lastUnprompted;
+          bark(activity!.minutes >= 30 ? "activity-long" : "activity", {}, { unprompted: true });
+          if (lastUnprompted !== before) return;
+        }
+        bark("ambient", {}, { unprompted: true });
+      });
+    }
     scheduleAmbient();
   }, (3 + Math.random() * 4) * 60_000);
+}
+
+// ============================================================ what you're doing
+// Opt-out (Settings → "Comment on what I'm doing"). On a Mac the front app's name is
+// already known for free; a browser's front tab is read (AppleScript) only when that
+// browser is in front. On Windows one small PowerShell reader tells us the foreground
+// window. Readings are turned into a category at once: URLs and titles are never kept.
+
+let activity: { a: Activity | null; minutes: number; at: number } | null = null;
+const actTrack = newTrack();
+let winFront = ""; // Windows: last foreground process name
+let lastActComment = 0;
+let pendingKey = "";
+
+/** The front app's name: Mac from the window helper, Windows from the foreground reader. */
+function frontAppName(): string {
+  return process.platform === "win32" ? winFront : play?.frontApp() ?? "";
+}
+
+// Developer aid: `--fake-tab="https://youtube.com/watch|Some title"` pretends the front tab.
+const fakeTab = process.argv.find((a) => a.startsWith("--fake-tab="))?.slice(11);
+
+async function senseActivity(): Promise<Activity | null> {
+  if (!store.getSettings().watchActivity) return (activity = null);
+  if (activity && Date.now() - activity.at < 15_000) return activity.a;
+  let a: Activity | null = null;
+  if (fakeTab) {
+    const [url, title] = fakeTab.split("|");
+    a = classifyTab({ url: url || undefined, title });
+  } else if (process.platform === "win32") {
+    const fg = await winForeground();
+    winFront = fg?.app ?? "";
+    a = fg ? (isBrowserApp(fg.app) ? classifyTab({ title: fg.title }) : classifyApp(fg.app)) : null;
+  } else {
+    const app = play?.frontApp() ?? "";
+    if (isBrowserApp(app)) {
+      const tab = await macTab(app);
+      a = tab ? classifyTab(tab) : { kind: "browsing", tags: [] };
+    } else a = classifyApp(app);
+  }
+  const minutes = track(actTrack, a);
+  activity = { a, minutes, at: Date.now() };
+  return a;
+}
+
+/**
+ * Every 45 s while you're at the computer: notice when you settle into something new
+ * (seen twice in a row, so quick tab flicks don't count) and say something about it now
+ * and then, plus a nudge when you've been at one thing a long time.
+ */
+async function activityTick() {
+  if (screenOff || userAway || !pet?.isVisible() || !store.getSettings().watchActivity) return;
+  if (powerMonitor.getSystemIdleTime() > 90) return;
+  const a = await senseActivity();
+  if (!a || a.kind === "private" || a.kind === "browsing" || a.kind === "meeting") return void (pendingKey = "");
+  const key = actTrack.key;
+  const settled = pendingKey === key;
+  pendingKey = key;
+  if (Date.now() - lastActComment < 4 * 60_000) return;
+  const minutes = activity?.minutes ?? 0;
+  const mark = minutes >= 30 ? `long-${Math.floor(minutes / 30)}` : "start";
+  if (actTrack.commented.includes(mark)) return;
+  if (mark === "start" && (!settled || Math.random() > 0.45)) return; // not every switch
+  const before = lastUnprompted;
+  bark(mark === "start" ? "activity" : "activity-long", {}, { unprompted: true });
+  actTrack.commented.push(mark); // a skipped moment isn't retried
+  if (lastUnprompted !== before) lastActComment = Date.now();
+}
+
+// ============================================================ updates
+// Checked once a minute after launch and then daily (Settings → "Check for updates").
+// One anonymous request to GitHub's public releases API; nothing about you is sent.
+
+let pendingUpdate: Update | null = null;
+let updating = false;
+// Developer aid: `--fake-version=0.9.0` pretends to be an older version.
+const currentVersion = () => process.argv.find((a) => a.startsWith("--fake-version="))?.slice(15) || app.getVersion();
+
+async function checkUpdates(manual = false) {
+  if (!manual && !store.getSettings().checkUpdates) return;
+  try {
+    const u = await checkForUpdate(currentVersion(), process.platform, process.arch);
+    const isNew = u && u.version !== pendingUpdate?.version;
+    pendingUpdate = u;
+    refreshTray();
+    broadcast("settings:changed");
+    if (u && (isNew || manual)) {
+      react("wave", `Version ${u.version} is out! Want it?`, { important: true, actions: [{ label: "Update now", kind: "update" }, { label: "What's new", kind: "open", payload: u.page }, { label: "Later", kind: "dismiss" }] });
+    } else if (manual) react("happy", `You're on the newest version (${currentVersion()}).`, { important: true });
+  } catch {
+    if (manual) react("confused", "I couldn't reach GitHub to check. Are you online?", { important: true, error: true });
+  }
+}
+
+async function installUpdate() {
+  const u = pendingUpdate;
+  if (!u || updating) return;
+  // Running from source, or nothing to download for this computer: open the release page instead.
+  if (!app.isPackaged || !u.asset || process.argv.some((a) => a.startsWith("--fake-version="))) return void shell.openExternal(u.page);
+  updating = true;
+  let shown = -1;
+  try {
+    const file = await download(u.asset, path.join(app.getPath("temp"), "desktop-pet-update", u.version), (p) => {
+      const step = Math.floor(p * 5);
+      if (step !== shown) (shown = step), react("think", `Downloading the update… ${step * 20}%`, { important: true });
+    });
+    if (process.platform === "win32") {
+      react("happy", "Installing! I'll be right back.", { important: true });
+      installWindows(file);
+      setTimeout(() => app.quit(), 1500);
+    } else if (file.endsWith(".zip")) {
+      try {
+        await installMacZip(file, path.resolve(process.execPath, "../../.."), process.pid);
+        react("happy", "Restarting to update. Back in a sec!", { important: true });
+        setTimeout(() => app.quit(), 1500);
+      } catch {
+        // Can't write to the Applications folder: hand over the new app instead.
+        shell.showItemInFolder(file);
+        react("look", "Unzip it and drag me into Applications to finish.", { important: true });
+      }
+    } else {
+      void shell.openPath(file);
+      react("look", "Drag me into Applications to finish updating.", { important: true });
+    }
+  } catch (e) {
+    react("confused", `The update didn't download: ${(e as Error).message}`, { important: true, error: true, actions: [{ label: "Open the download page", kind: "open", payload: u.page }] });
+  } finally {
+    updating = false;
+  }
+}
+
+// ============================================================ memory, bond, conversations, journal
+// Everything here is event-driven: no timers of its own besides a once-a-minute save
+// (only when something changed) and the presence check that already runs.
+
+let mem: Memory = sanitizeBond(store.getBondRaw(), dayKey());
+let memDirty = false;
+let lastConvAt = 0;
+let lateToday = false;
+let lastAwayMinutes = 0;
+let openConv: { id: string; at: number } | null = null;
+
+function saveMem(force = false) {
+  if (!memDirty && !force) return;
+  store.setBondRaw(mem);
+  memDirty = false;
+}
+
+/** Day changed: close out yesterday and write it into the journal. */
+function checkDay() {
+  const done = rollDay(mem, dayKey());
+  if (!done) return;
+  lateToday = false;
+  const text = writeJournal(done, mem, store.getSettings().petName);
+  mem.journal = [{ day: done.day, text }, ...mem.journal].slice(0, 60);
+  memDirty = true;
+  outfitOfTheDay();
+  setTimeout(() => react("look", "Wrote yesterday down in my journal.", { actions: [{ label: "Read it", kind: "run", payload: { open: "world:journal" } }, { label: "Later", kind: "dismiss" }] }), 3000);
+}
+
+/** New day: wear a different saved look (one sprite-sheet render a day, nothing in between). */
+function outfitOfTheDay() {
+  if (!store.getSettings().outfitOfDay) return;
+  const current = JSON.stringify(store.getAvatar());
+  const options = store.getLooks().filter((l) => JSON.stringify(l.config) !== current);
+  if (!options.length) return;
+  const look = options[Math.floor(Math.random() * options.length)];
+  setTimeout(() => void wearAvatar(look.config).then((r) => r.ok && setTimeout(() => send("pet:say", { text: `Outfit of the day: ${look.name}. Thoughts?`, anim: "happy" }), 3500)), 6000);
+}
+
+function remember(event: string, data?: Record<string, number | string>) {
+  checkDay();
+  const moment = recordEvent(mem, event, (data ?? {}) as { app?: string; from?: string; dist?: number });
+  if (["jump", "stick", "ledge", "walljump", "landed", "climb", "thrown", "mantle", "landed-window"].includes(event)) memDirty = true;
+  if (moment) setTimeout(() => send("pet:say", { text: moment }), 900);
+}
+
+function talkContext(extra: Partial<TalkContext> = {}): TalkContext {
+  const s = store.getSettings();
+  return {
+    hour: new Date().getHours(),
+    bond: mem.bond,
+    windows: play?.windowCount() ?? 0,
+    runsToday: mem.today.runs,
+    favApp: favouriteApp(mem),
+    best: mem.best.jump,
+    you: mem.you,
+    name: s.petName,
+    lateToday,
+    awayMinutes: lastAwayMinutes,
+    journalCount: mem.journal.length,
+    ...extra,
+  };
+}
+
+/** Open a quick-reply conversation (three answers). Returns false if nothing fits right now. */
+function startConversation(onlyId?: string): boolean {
+  if (store.getSettings().speech === "off" || isPaused() || !pet?.isVisible()) return false;
+  checkDay();
+  const ctx = talkContext();
+  const conv = pickConversation(ctx, mem, Date.now(), Math.random, onlyId);
+  if (!conv) return false;
+  lastConvAt = Date.now();
+  openConv = { id: conv.id, at: Date.now() };
+  const opener = fillTalk(conv.opener[Math.floor(Math.random() * conv.opener.length)], ctx);
+  react("look", opener, { important: true, actions: conv.replies.map((r, i) => ({ label: r.label, kind: "reply" as const, payload: { conv: conv.id, i } })) });
+  return true;
+}
+
+function replyTo(convId: string, i: number) {
+  const conv = CONVERSATIONS.find((c) => c.id === convId);
+  if (!conv || !openConv || openConv.id !== convId) return;
+  openConv = null;
+  touched();
+  const before = bondLevel(mem.bond);
+  const r = answer(conv, i, talkContext(), mem, Date.now());
+  memDirty = true;
+  send("pet:say", { text: r.text });
+  const after = bondLevel(mem.bond);
+  if (after > before) setTimeout(() => send("pet:say", { text: bondUpLine(after), anim: "happy" }), 2600);
+  if (r.effect) setTimeout(() => applyEffect(r.effect!), 700);
+}
+
+function bondUpLine(level: number): string {
+  return [
+    "",
+    "Okay. You're alright. (Bond: Buddies)",
+    "We're crew now. Don't make it weird. (Bond: Crew)",
+    "...Best friends. Fine. Yes. (Bond: Best friends)",
+  ][level] ?? `(Bond: ${BOND_LEVELS[level]?.name})`;
+}
+
+function applyEffect(effect: string) {
+  switch (effect) {
+    case "run": case "sit": case "perch": case "climb":
+      if (!play?.doNow(effect)) bark("direct-fail");
+      break;
+    case "direct": openDirect(); break;
+    case "follow": startFollow(); break;
+    case "nap":
+      send("pet:force-sleep", true);
+      setTimeout(() => send("pet:force-sleep", false), 3 * 60_000);
+      break;
+    case "journal": openWorld("journal"); break;
+    case "setname": openWorld("journal"); break;
+  }
+}
+
+// ---- chat: type to the pet. Commands and simple questions are answered instantly by the
+// pocket brain; everything else goes to the big brain (Apple's on-device model) when this Mac
+// has one. The helper only runs while you're chatting and quits itself a few minutes later.
+
+interface ChatMsg { id: string; from: "you" | "pet"; text: string; pending?: boolean; brain?: "pocket" | "big" | "shrug"; error?: boolean }
+let chatWin: BrowserWindow | null = null;
+let chatLog: ChatMsg[] = [];
+let chatBusy = false;
+const brain = new Brain(
+  process.platform !== "darwin" ? null : app.isPackaged ? path.join(process.resourcesPath, "native", "brain-helper") : path.join(app.getAppPath(), "native", "bin", "brain-helper"),
+);
+
+function pocketContext(): PocketContext {
+  const s = store.getSettings();
+  return {
+    name: s.petName, you: mem.you, personality: s.personality,
+    bondName: BOND_LEVELS[bondLevel(mem.bond)]?.name ?? "Strangers",
+    runsToday: mem.today.runs, bestJump: mem.best.jump, favApp: favouriteApp(mem) ?? "", now: new Date(),
+    doing: describeActivity(activity?.a ?? null, activity?.minutes ?? 0),
+  };
+}
+
+function chatPush() {
+  if (chatWin && !chatWin.isDestroyed()) chatWin.webContents.send("chat:update", { log: chatLog, busy: chatBusy, brain: brain.status });
+}
+
+function openChat() {
+  void senseActivity();
+  if (chatWin && !chatWin.isDestroyed()) {
+    chatWin.show();
+    chatWin.focus();
+    return;
+  }
+  const pb = pet?.getBounds();
+  const display = screen.getDisplayMatching(pb ?? { x: 0, y: 0, width: 1, height: 1 }).workArea;
+  const W = 360, H = 480;
+  let x = pb ? pb.x + pb.width - 40 : display.x + display.width - W - 40;
+  if (x + W > display.x + display.width) x = (pb?.x ?? display.x + display.width) - W + 40;
+  x = Math.max(display.x, Math.min(x, display.x + display.width - W));
+  const y = Math.max(display.y, Math.min((pb ? pb.y + pb.height / 2 : display.y + 80) - H / 2, display.y + display.height - H));
+  chatWin = new BrowserWindow({
+    x: Math.round(x), y: Math.round(y), width: W, height: H, minWidth: 300, minHeight: 320,
+    title: `Chat with ${store.getSettings().petName}`, alwaysOnTop: true, fullscreenable: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1d1a21" : "#fbf8f4",
+    webPreferences: { preload: preload(), contextIsolation: true, sandbox: false },
+  });
+  chatWin.setMenuBarVisibility(false);
+  rendererUrl(chatWin, "chat");
+  chatWin.on("closed", () => (chatWin = null));
+  bark("chat-open");
+  brain.warm(); // start the model while you type, so the first answer comes quicker
+}
+
+function chatSay(text: string, anim = "happy") {
+  // Mirror short answers in his speech bubble too.
+  const short = text.length > 90 ? text.slice(0, 87).replace(/\s+\S*$/, "") + "…" : text;
+  send("pet:say", { text: short, anim });
+}
+
+function chatAsk(raw: string) {
+  const text = String(raw ?? "").trim().slice(0, 2000);
+  if (!text || chatBusy) return;
+  touched();
+  chatLog.push({ id: randomUUID(), from: "you", text });
+  const ctx = pocketContext();
+  const quick = pocketReply(text, ctx);
+  if (quick) {
+    if (quick.setYou) {
+      mem.you = quick.setYou;
+      memDirty = true;
+    }
+    if (quick.remind && !setReminder(quick.remind.ms, quick.remind.what)) quick.text = "I'm already holding 20 reminders. Let some go off first.";
+    else if (quick.remind && reminders.size === 1) quick.text += " (Reminders last until you quit me.)";
+    chatLog.push({ id: randomUUID(), from: "pet", text: quick.text, brain: "pocket" });
+    chatLog = chatLog.slice(-60);
+    chatPush();
+    chatSay(quick.text, quick.anim ?? (quick.effect ? "wave" : "talk"));
+    if (quick.effect) {
+      const e = quick.effect;
+      setTimeout(() => (e === "teach" ? openTeach() : e === "customize" ? openCustomize() : e === "settings" ? openSettings() : applyEffect(e)), 600);
+    }
+    return;
+  }
+  if (brain.status === "unavailable") {
+    const t = shrug(ctx);
+    chatLog.push({ id: randomUUID(), from: "pet", text: t, brain: "shrug" });
+    chatPush();
+    return chatSay(t, "confused");
+  }
+  const reply: ChatMsg = { id: randomUUID(), from: "pet", text: "", pending: true, brain: "big" };
+  chatLog.push(reply);
+  chatLog = chatLog.slice(-60);
+  chatBusy = true;
+  chatPush();
+  send("pet:react", { anim: "think" });
+  let lastPush = 0;
+  // What you're doing goes with the question, not the persona, so the chat isn't restarted when it changes.
+  const prompt = ctx.doing ? `Right now the user is ${ctx.doing}.\n${text}` : text;
+  void brain.ask(prompt, brainInstructions(ctx), (ev) => {
+    if (ev.kind === "text") {
+      reply.text = ev.text.replace(/\*\*?/g, ""); // the model sometimes adds markdown emphasis
+      // Streamed text: refresh the window at most ~12 times a second.
+      if (Date.now() - lastPush > 80) (lastPush = Date.now()), chatPush();
+      return;
+    }
+    chatBusy = false;
+    reply.pending = false;
+    if (ev.kind === "done") {
+      reply.text = ev.text.replace(/\*\*?/g, "").trim() || "…";
+      chatSay(reply.text, /\b(ha(ha)+|lol|joke|funny)\b/i.test(reply.text) ? "laugh" : "talk");
+    } else {
+      reply.error = true;
+      reply.brain = ev.error === "unavailable" ? "shrug" : "big";
+      reply.text =
+        ev.error === "guardrail" ? "Not touching that one. Ask me something else?"
+        : ev.error === "unavailable" ? `${shrug(ctx)} (My big brain needs Apple Intelligence turned on in System Settings.)`
+        : "My brain glitched. Try asking again?";
+      chatSay(reply.text, "confused");
+    }
+    chatPush();
+  });
+}
+
+// ---- reminders and timers (from chat). Plain timers: nothing runs in between.
+const reminders = new Set<ReturnType<typeof setTimeout>>();
+function setReminder(ms: number, what: string): boolean {
+  if (reminders.size >= 20) return false;
+  const t = setTimeout(() => {
+    reminders.delete(t);
+    const text = what ? `Reminder: ${what}!` : "Time's up!";
+    react("wave", text, { important: true, actions: [{ label: "Got it", kind: "dismiss" }] });
+    if (Notification.isSupported()) new Notification({ title: store.getSettings().petName, body: text }).show();
+  }, ms);
+  reminders.add(t);
+  return true;
+}
+
+function chatClear() {
+  if (chatBusy) return; // wait for the answer in flight
+  chatLog = [];
+  brain.reset(brainInstructions(pocketContext()));
+  chatPush();
+}
+
+// ---- point and direct: a see-through overlay you click once
+
+let directWin: BrowserWindow | null = null;
+function openDirect() {
+  if (!pet || !play) return;
+  if (directWin && !directWin.isDestroyed()) return directWin.focus();
+  const display = screen.getDisplayMatching(pet.getBounds());
+  directWin = new BrowserWindow({
+    ...display.bounds, transparent: true, frame: false, resizable: false, movable: false, hasShadow: false, skipTaskbar: true,
+    alwaysOnTop: true, fullscreenable: false, backgroundColor: "#00000000",
+    webPreferences: { preload: preload(), contextIsolation: true, sandbox: false, spellcheck: false },
+  });
+  directWin.setAlwaysOnTop(true, "screen-saver");
+  directWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  rendererUrl(directWin, "direct");
+  directWin.on("closed", () => (directWin = null));
+}
+
+function startFollow() {
+  play?.startFollow(60_000);
+  bark("follow");
 }
 
 // ============================================================ progress
@@ -365,7 +846,7 @@ function checkAchievements() {
 
 // ============================================================ running tricks
 
-interface Job { id: string; files: string[]; targetMB?: number; fromSuggestion?: boolean; trick?: Trick; label?: string }
+interface Job { id: string; files: string[]; targetMB?: number; fromSuggestion?: boolean; trick?: Trick; label?: string; screenshot?: boolean }
 const queue: Job[] = [];
 let running: { job: Job; abort: AbortController } | null = null;
 const ownOutputs = new Map<string, number>(); // path -> time written, so the watcher ignores them
@@ -385,7 +866,7 @@ function enqueue(job: Job) {
   job.files = expandInputs(job.files);
   if (!job.files.length) return react("confused", "I couldn't find any files in that.", { error: true });
   queue.push(job);
-  if (running) react("eating", `Got it, that's next in line (${queue.length} waiting).`, { important: true });
+  if (running && !job.screenshot) react("eating", `Got it, that's next in line (${queue.length} waiting).`, { important: true });
   pushState();
   void pump();
 }
@@ -393,6 +874,10 @@ function enqueue(job: Job) {
 async function pump() {
   if (running || !queue.length) return;
   const job = queue.shift()!;
+  // Screenshot jobs: skip files we made ourselves (a convert/resize output saved next to the
+  // screenshot looks like a screenshot too, and would trigger the trick again, forever), and
+  // files an earlier screenshot trick already moved away.
+  if (job.screenshot && job.files.some((f) => ownOutputs.has(f) || !fs.existsSync(f))) return void pump();
   const resolved = resolveTrick(job);
   if (!resolved) {
     react("confused", line("confused"), { error: true });
@@ -401,7 +886,7 @@ async function pump() {
   const abort = new AbortController();
   running = { job, abort };
   pushState();
-  send("pet:progress", `Working on ${job.files.length} file${job.files.length > 1 ? "s" : ""}…`);
+  if (!job.screenshot) send("pet:progress", `Working on ${job.files.length} file${job.files.length > 1 ? "s" : ""}…`);
   const started = Date.now();
   try {
     const r = await runTrick(resolved.trick, job.files, {
@@ -409,7 +894,8 @@ async function pump() {
       ffmpegPath,
       label: resolved.label,
       signal: abort.signal,
-      onProgress: (step, total) => send("pet:progress", total > 1 ? `Step ${step} of ${total}…` : "Working…"),
+      onProgress: (step, total) => !job.screenshot && send("pet:progress", total > 1 ? `Step ${step} of ${total}…` : "Working…"),
+      toClipboard,
     });
     const now = Date.now();
     r.created.forEach((p) => ownOutputs.set(p, now));
@@ -421,6 +907,14 @@ async function pump() {
     bumpStats({ files: job.files.length, tricks: 1, bytesSaved: saved });
     recordActivity();
     awardXp(XP.trick(job.files.length) + (job.fromSuggestion ? XP.suggestionBonus : 0), "trick");
+    // Clipboard-only result (e.g. screenshot → clipboard): a quick camera flash and a line, no file buttons.
+    if (r.copied && !r.created.length && !r.moved.length) {
+      if (job.screenshot) {
+        send("pet:react", { anim: "snap" });
+        bark("screenshot");
+      } else react("happy", "Copied to your clipboard.", { important: true });
+      return;
+    }
     const what = r.outputs.length === 1 ? path.basename(r.outputs[0]) : `${r.outputs.length} files`;
     const savedText = saved > 0.1 * MB ? ` Saved ${(saved / MB).toFixed(1)} MB.` : "";
     react("happy", `${line("happy")} Made ${what}.${savedText}`, {
@@ -449,6 +943,35 @@ async function pump() {
     pushState();
     void pump();
   }
+}
+
+/** Images go on the clipboard as images (paste straight into chats/docs); anything else as its path. */
+async function toClipboard(file: string) {
+  const png = /\.png$/i.test(file) ? fs.readFileSync(file) : null; // PNG screenshots: copy the bytes as they are
+  const img = png ? null : nativeImage.createFromPath(file);
+  if (!png && img!.isEmpty()) return clipboard.writeText(file);
+  const data = png ?? img!.toPNG();
+  await clipboard.write([new ClipboardItem({ "image/png": new Blob([new Uint8Array(data)], { type: "image/png" }) })]);
+}
+
+// ---- screenshot tricks: the folder watcher only exists while at least one is switched on.
+let stopShots: (() => void) | null = null;
+function refreshScreenshotWatch() {
+  const tricks = store.getTricks().filter((t) => !t.disabled && t.trigger.type === "screenshot");
+  stopShots?.();
+  stopShots = null;
+  if (!tricks.length) return;
+  const dir = screenshotFolder();
+  stopShots = watchScreenshots(dir, (file) => {
+    if (isPaused()) return;
+    // Our own outputs carry a "(label)" suffix; real screenshots don't (Windows numbers them "(12)").
+    if (ownOutputs.has(file) || /\((?!\d+\))[^)]*\)\.[a-z0-9]+$/i.test(path.basename(file))) return;
+    for (const t of store.getTricks().filter((x) => !x.disabled && x.trigger.type === "screenshot")) {
+      const types = t.trigger.fileTypes;
+      if (types?.length && !types.some((ty) => sameType(ty, extOf(file)))) continue;
+      enqueue({ id: t.id, files: [file], screenshot: true });
+    }
+  });
 }
 
 function cancelRunning() {
@@ -847,8 +1370,10 @@ function dragIcon(img: Electron.NativeImage | null) {
 }
 
 function trayIcon() {
-  const img = nativeImage.createFromPath(path.join(characterDir(), "preview.png"));
-  return img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 20, height: 20 });
+  let img = nativeImage.createFromPath(path.join(characterDir(), "preview.png"));
+  if (img.isEmpty()) img = appIcon(); // never an empty (invisible) tray icon
+  const size = process.platform === "win32" ? 16 : 20;
+  return img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: size, height: size, quality: "best" });
 }
 
 function fmtCountdown(ms: number) {
@@ -866,6 +1391,7 @@ function refreshTray() {
   if (!tray) {
     tray = new Tray(trayIcon());
     tray.on("click", () => tray?.popUpContextMenu());
+    tray.on("double-click", () => togglePet(true));
   }
   const label = focus.mode === "focus" ? `Focus ${fmtCountdown(focus.endsAt - Date.now())}` : focus.mode === "adventure" ? `Away ${fmtCountdown(focus.endsAt - Date.now())}` : "";
   if (process.platform === "darwin") tray.setTitle(label);
@@ -942,9 +1468,23 @@ function mainMenuTemplate(inTray: boolean): MenuItemConstructorOptions[] {
         : [{ label: "Nothing yet", enabled: false }],
     },
     { type: "separator" },
+    { label: "Send me somewhere…", accelerator: "CommandOrControl+Alt+G", click: () => openDirect() },
+    { label: "Follow me", click: () => startFollow() },
+    { label: "Chat…", accelerator: "CommandOrControl+Alt+K", click: () => openChat() },
+    { label: "Talk", click: () => startConversation() || react("look", "Nothing to say right now. Ask me later.", { important: true }) },
+    { type: "separator" },
     { label: "Teach a Trick…", accelerator: "CommandOrControl+Alt+T", click: () => openTeach() },
     { label: "Backpack…", click: () => openBackpack() },
     { label: "Character Creator…", click: () => openCustomize() },
+    {
+      label: "Outfits",
+      submenu: store.getLooks().length
+        ? store.getLooks().map((l) => ({ label: l.name, click: () => void wearAvatar(l.config) }))
+        : [{ label: "Save looks in the Character Creator", enabled: false }],
+    },
+    ...(store.getLooks().length >= 2
+      ? [{ label: "Outfit of the day", type: "checkbox" as const, checked: !!store.getSettings().outfitOfDay, click: () => (store.updateSettings({ outfitOfDay: !store.getSettings().outfitOfDay }), refreshTray()) }]
+      : []),
     {
       label: isPaused() ? "Resume (paused)" : "Pause for 1 hour",
       click: () => {
@@ -955,6 +1495,9 @@ function mainMenuTemplate(inTray: boolean): MenuItemConstructorOptions[] {
     },
     { label: "Reset position", click: resetPosition },
     { label: "Settings…", accelerator: "CommandOrControl+,", click: () => openSettings() },
+    pendingUpdate
+      ? { label: `Update to ${pendingUpdate.version}…`, click: () => void installUpdate() }
+      : { label: "Check for updates…", click: () => void checkUpdates(true) },
     { type: "separator" },
     { label: `Quit ${s.petName}`, click: () => app.quit() },
   ];
@@ -1004,6 +1547,7 @@ function openTeach(editId?: string) {
 // ============================================================ hotkeys, login item, dock
 
 function registerHotkeys() {
+  refreshScreenshotWatch(); // tricks changed: start or stop the screenshot watcher too
   globalShortcut.unregisterAll();
   const safe = (keys: string, fn: () => void) => {
     try {
@@ -1015,6 +1559,8 @@ function registerHotkeys() {
   safe("CommandOrControl+Alt+P", () => togglePet());
   safe("CommandOrControl+Alt+F", () => (focus.mode === "idle" ? startFocus() : stopFocus()));
   safe("CommandOrControl+Alt+T", () => openTeach());
+  safe("CommandOrControl+Alt+G", () => openDirect());
+  safe("CommandOrControl+Alt+K", () => openChat());
   for (const t of store.getTricks()) {
     if (t.trigger.type !== "hotkey" || t.disabled) continue;
     if (!safe(t.trigger.keys, () => pickFilesAndRun(t))) {
@@ -1099,7 +1645,12 @@ function registerIpc() {
   ipcMain.on("pet:asleep", (_e, v: boolean) => play && (play.asleep = !!v));
   ipcMain.on("pet:context-menu", () => (touched(), showContextMenu()));
   ipcMain.on("pet:reveal", (_e, p: string) => p && shell.showItemInFolder(p));
-  ipcMain.on("pet:open", (_e, p: string) => p && shell.openPath(p));
+  ipcMain.on("pet:open", (_e, p: string) => {
+    if (typeof p !== "string" || !p) return;
+    // The only web page a bubble opens is this project's release page.
+    if (p.startsWith(`https://github.com/${REPO}/`)) return void shell.openExternal(p);
+    if (!/^[a-z]{2,}:/i.test(p)) void shell.openPath(p); // a file path (C:\ is fine), not some other URL
+  });
   ipcMain.on("pet:copy", (_e, t: string) => t && clipboard.writeText(String(t)));
   ipcMain.on("pet:undo", (_e, at?: string) => undo(at));
   ipcMain.on("pet:cancel", () => cancelRunning());
@@ -1125,7 +1676,7 @@ function registerIpc() {
     const give = p.petXpToday.xp < XP.petDailyCap ? XP.pet : 0;
     p.petXpToday.xp += give;
     store.setProgress(p);
-    react("happy", line("petted"));
+    react("love", pickBark("petted", barkContext(), barkMemory) ?? line("petted"));
     awardXp(give, "pet");
     checkAchievements();
   });
@@ -1145,7 +1696,13 @@ function registerIpc() {
   ipcMain.handle("pet:speech", (_e, ev: SpeechEvent) => {
     if ((ev as string) === "hello") {
       touched(); // a click on the pet
-      return store.getSettings().speech === "off" ? null : pickBark("poke", barkContext(), barkMemory);
+      if (store.getSettings().speech === "off") return null;
+      // A click starts a conversation if there's one to have (not more than every 90 s); otherwise a quick line.
+      if (Date.now() - lastConvAt > 90_000 && pickConversation(talkContext(), mem, Date.now())) {
+        setTimeout(() => startConversation(), 250);
+        return null;
+      }
+      return pickBark("poke", barkContext(), barkMemory);
     }
     return chatterAllowed() ? line(ev) : null;
   });
@@ -1182,7 +1739,9 @@ function registerIpc() {
   });
 
   // --- settings
-  ipcMain.handle("settings:get", () => ({ settings: store.getSettings(), tricks: store.getTricks(), version: app.getVersion(), userData: app.getPath("userData") }));
+  ipcMain.handle("settings:get", () => ({ settings: store.getSettings(), tricks: store.getTricks(), version: currentVersion(), update: pendingUpdate?.version ?? null, userData: app.getPath("userData") }));
+  ipcMain.handle("update:check", () => checkUpdates(true));
+  ipcMain.on("update:install", () => void installUpdate());
   ipcMain.handle("settings:update", (_e, patch: unknown) => {
     const allowed = sanitizeSettingsPatch(patch, {
       unlockedHats: unlockedHats(store.getProgress().xp).map((h) => h.id),
@@ -1353,22 +1912,23 @@ function registerIpc() {
   );
   // --- character creator
   ipcMain.handle("avatar:open", () => openCustomize());
-  ipcMain.handle("avatar:get", () => store.getAvatar() ?? STARTER_AVATAR);
-  ipcMain.handle("avatar:save", async (_e, raw: unknown) => {
-    const config = sanitizeAvatar(raw); // only known parts and plain colours
-    try {
-      await renderAvatarSkin(config, customSkinsDir());
-    } catch (e) {
-      console.error(e);
-      return { ok: false, reason: `Couldn't draw that character: ${(e as Error).message}` };
-    }
-    store.setAvatar(config);
-    store.updateSettings({ skin: AVATAR_SKIN, petName: config.name });
-    broadcast("settings:changed");
+  ipcMain.handle("avatar:get", () => sanitizeAvatar(store.getAvatar() ?? STARTER_AVATAR));
+  // ---- wardrobe: saved looks you can switch between from the right-click menu
+  ipcMain.handle("looks:list", () => store.getLooks());
+  ipcMain.handle("looks:save", (_e, raw: unknown, name: unknown) => {
+    const config = sanitizeAvatar(raw);
+    const looks = store.getLooks();
+    const label = String(name ?? "").trim().slice(0, 30) || `Look ${looks.length + 1}`;
+    store.setLooks([{ id: randomUUID(), name: label, config, savedAt: new Date().toISOString() }, ...looks.filter((l) => l.name !== label)]);
     refreshTray();
-    react("happy", `Ta-da! I'm ${config.name} now.`, { important: true });
-    return { ok: true };
+    return store.getLooks();
   });
+  ipcMain.handle("looks:delete", (_e, id: unknown) => {
+    store.setLooks(store.getLooks().filter((l) => l.id !== id));
+    refreshTray();
+    return store.getLooks();
+  });
+  ipcMain.handle("avatar:save", async (_e, raw: unknown) => wearAvatar(raw));
   // --- feed, world, catch
   ipcMain.on("pet:feed", (_e, files: string[]) => void eatFiles(Array.isArray(files) ? files : []));
   ipcMain.handle("world:get", () => {
@@ -1394,6 +1954,36 @@ function registerIpc() {
     broadcast("world:changed");
   });
   ipcMain.handle("snacks:scan", () => scanSnacks());
+  ipcMain.handle("chat:init", () => ({ log: chatLog, busy: chatBusy, brain: brain.status, name: store.getSettings().petName }));
+  ipcMain.on("chat:open", () => openChat());
+  ipcMain.on("chat:ask", (_e, text: unknown) => chatAsk(String(text ?? "")));
+  ipcMain.on("chat:clear", () => chatClear());
+  ipcMain.on("talk:reply", (_e, p: { conv: string; i: number }) => p && replyTo(String(p.conv), Number(p.i) || 0));
+  ipcMain.handle("direct:init", () => ({ windows: play?.snapshot() ?? [], name: store.getSettings().petName, origin: directWin?.getBounds() ?? { x: 0, y: 0 } }));
+  ipcMain.on("direct:pick", (_e, p: { x: number; y: number }) => {
+    directWin?.close();
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    touched();
+    play?.stopFollow();
+    if (play?.goTo(p.x, p.y)) bark("direct");
+    else bark("direct-fail");
+  });
+  ipcMain.on("direct:cancel", () => directWin?.close());
+  ipcMain.handle("talk:set-you", (_e, name: unknown) => {
+    mem.you = typeof name === "string" ? name.trim().slice(0, 30) : "";
+    memDirty = true;
+    saveMem();
+    return mem.you;
+  });
+  ipcMain.handle("journal:get", () => ({
+    entries: mem.journal,
+    moments: mem.moments,
+    bond: { level: bondLevel(mem.bond), name: BOND_LEVELS[bondLevel(mem.bond)].name, next: BOND_LEVELS[bondLevel(mem.bond) + 1]?.name ?? null },
+    today: mem.today,
+    best: mem.best,
+    totals: mem.totals,
+    you: mem.you,
+  }));
   ipcMain.handle("focus:start", (_e, minutes?: number) => startFocus(minutes));
   ipcMain.handle("focus:stop", () => stopFocus());
   void ITEMS;
@@ -1448,11 +2038,40 @@ if (process.argv.includes("--debug-life")) {
  * The pet is the creator character. Brand-new users start with a plain starter (with a scarf,
  * so the scarf trail shows) and the Creator opens. Returns true on first run.
  */
+/** True when the saved sprite sheet has every animation this version knows (new versions add some). */
+function sheetHasAllAnims(): boolean {
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(characterDir(), "manifest.json"), "utf8"));
+    return Object.keys(ANIMS).every((k) => k in (m.animations ?? {}));
+  } catch {
+    return false;
+  }
+}
+
+/** Draw and switch to a character (from the creator or a saved look). Keeps your pet's name. */
+async function wearAvatar(raw: unknown): Promise<{ ok: boolean; reason?: string }> {
+  const config = sanitizeAvatar(raw); // only known parts and plain colours
+  try {
+    await renderAvatarSkin(config, customSkinsDir());
+  } catch (e) {
+    console.error(e);
+    return { ok: false, reason: `Couldn't draw that character: ${(e as Error).message}` };
+  }
+  store.setAvatar(config);
+  store.updateSettings({ skin: AVATAR_SKIN, petName: config.name });
+  broadcast("settings:changed");
+  refreshTray();
+  react("happy", `Ta-da! I'm ${config.name} now.`, { important: true });
+  return { ok: true };
+}
+
 async function ensureCharacter(): Promise<boolean> {
-  const saved = store.getAvatar();
+  const raw = store.getAvatar();
+  // Older saves lack newer fields (e.g. hatColor): fill them in so drawing never sees undefined.
+  const saved = raw ? sanitizeAvatar(raw) : null;
   const config = saved ?? STARTER_AVATAR;
   if (!saved) store.setAvatar(config);
-  if (!characterReady()) {
+  if (!characterReady() || !sheetHasAllAnims()) {
     try {
       await renderAvatarSkin(config, customSkinsDir());
     } catch (e) {
@@ -1470,6 +2089,8 @@ if (!app.requestSingleInstanceLock()) {
     togglePet(true);
     react("happy", "I'm already here!", { important: true });
   });
+  // Windows: needed for notifications and so the taskbar groups his windows under one icon.
+  if (process.platform === "win32") app.setAppUserModelId("com.desktoppet.app");
   app.whenReady().then(async () => {
     registerIpc();
     const firstRun = await ensureCharacter();
@@ -1478,6 +2099,12 @@ if (!app.requestSingleInstanceLock()) {
     startPlay();
     setInterval(checkWorld, 20_000); // trips last 15+ minutes: checking every 20 s is plenty
     setInterval(checkPresence, 10_000);
+    setInterval(() => void activityTick(), 45_000); // what you're doing (cheap: see activityTick)
+    setTimeout(() => void checkUpdates(process.argv.includes("--check-update")), process.argv.includes("--check-update") ? 3000 : 60_000);
+    setInterval(() => void checkUpdates(), 24 * 3_600_000);
+    if (!app.isPackaged && process.platform === "darwin") app.dock?.setIcon(appIcon()); // the logo while running from source
+    setInterval(() => saveMem(), 60_000); // memory: written at most once a minute, only if changed
+    checkDay();
     scheduleAmbient();
     setInterval(() => void digest(), 3_600_000);
     void digest();
@@ -1491,7 +2118,7 @@ if (!app.requestSingleInstanceLock()) {
     const av = store.getAvatar();
     const man = path.join(customSkinsDir(), AVATAR_SKIN, "manifest.json");
     if (av && fs.existsSync(man) && !JSON.parse(fs.readFileSync(man, "utf8")).animations?.mantle?.necks) {
-      void renderAvatarSkin(av, customSkinsDir()).then(() => broadcast("settings:changed"));
+      void renderAvatarSkin(sanitizeAvatar(av), customSkinsDir()).then(() => broadcast("settings:changed"));
     }
     registerHotkeys();
     applySystemSettings();
@@ -1515,7 +2142,7 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on("user-did-become-active", reassertPet);
     screen.on("display-added", () => setTimeout(reassertPet, 800));
     screen.on("display-removed", () => setTimeout(reassertPet, 800));
-    setInterval(reassertPet, 60_000);
+    setInterval(reassertPet, process.platform === "win32" ? 5_000 : 60_000); // Windows loses him more easily; each check is a few cheap calls
     // Battery saver follows the power cable (see saverOn).
     const battery = () => {
       onBattery = powerMonitor.isOnBatteryPower();
@@ -1527,13 +2154,31 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(() => isPaused() || pushState(), 60_000); // pick up the end of "pause for 1 hour"
     // Developer aid: `electron . --open=customize|settings|teach|backpack` opens a window at start.
     const open = process.argv.find((a) => a.startsWith("--open="))?.slice(7);
-    ({ customize: openCustomize, settings: openSettings, teach: () => openTeach(), backpack: openBackpack, world: () => openWorld("explore") } as Record<string, () => unknown>)[open ?? ""]?.();
+    // Developer aid: `--chat-ask="q1|q2"` opens the chat and asks each question in turn, logging answers.
+    const asks = process.argv.find((a) => a.startsWith("--chat-ask="))?.slice(11).split("|").filter(Boolean);
+    if (asks?.length) {
+      setTimeout(openChat, 1500);
+      let i = 0;
+      const next = () => {
+        if (chatBusy) return void setTimeout(next, 300);
+        if (i > 0) { const m = chatLog[chatLog.length - 1]; console.log(`[chat] ${asks[i - 1]} -> (${m?.brain}) ${m?.text}`); }
+        if (i < asks.length) { chatAsk(asks[i++]); setTimeout(next, 500); return; }
+        const shot = process.argv.find((a) => a.startsWith("--chat-shot="))?.slice(12);
+        if (shot) setTimeout(() => chatWin?.webContents.capturePage().then((img) => fs.writeFileSync(shot, img.toPNG())), 800);
+      };
+      setTimeout(next, 3000);
+    }
+    ({ customize: openCustomize, settings: openSettings, teach: () => openTeach(), backpack: openBackpack, world: () => openWorld("explore"), journal: () => openWorld("journal"), direct: () => setTimeout(openDirect, 2500), talk: () => setTimeout(() => startConversation(), 2500), chat: () => setTimeout(openChat, 1500) } as Record<string, () => unknown>)[open ?? ""]?.();
   });
   app.on("before-quit", () => (quitting = true));
   app.on("will-quit", () => {
+    saveMem(true);
+    brain.stop();
+    stopForeground();
     play?.stop();
     globalShortcut.unregisterAll();
     stopWatching?.();
+    stopShots?.();
   });
   app.on("window-all-closed", () => {
     if (quitting) app.quit();

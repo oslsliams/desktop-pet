@@ -3,7 +3,7 @@
 import path from "node:path";
 import type { Settings } from "./store";
 
-const BOOL_KEYS = ["walking", "reduceMotion", "snapToBottom", "watchDownloads", "watchDesktop", "notifyLongTasks", "launchAtLogin", "hideDockIcon", "showTray"] as const;
+const BOOL_KEYS = ["walking", "reduceMotion", "snapToBottom", "watchDownloads", "watchDesktop", "notifyLongTasks", "launchAtLogin", "hideDockIcon", "showTray", "outfitOfDay", "watchActivity", "checkUpdates"] as const;
 const RANGES: [keyof Settings, number, number][] = [
   ["scale", 0.5, 2], ["opacity", 0.2, 1], ["walkSpeed", 1, 5], ["sleepAfterMin", 1, 120],
   ["focusMinutes", 1, 180], ["breakMinutes", 1, 60], ["lastTargetMB", 0.1, 4000],

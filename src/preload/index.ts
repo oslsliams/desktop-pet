@@ -8,7 +8,7 @@ const fire = (ch: string) => (arg?: unknown) => ipcRenderer.send(ch, arg);
 type Channel =
   | "pet:react" | "pet:state" | "pet:progress" | "pet:suggest" | "pet:open-shelf" | "pet:sleep-mode"
   | "settings:changed" | "progress:changed"
-  | "pet:phys" | "pet:land" | "pet:munch" | "world:changed" | "pet:say" | "pet:force-sleep";
+  | "pet:phys" | "pet:land" | "pet:munch" | "world:changed" | "pet:say" | "pet:force-sleep" | "chat:update";
 
 const api = {
   // pet
@@ -63,11 +63,26 @@ const api = {
   getAvatar: invoke("avatar:get"),
   saveAvatar: invoke("avatar:save"),
   openCustomize: invoke("avatar:open"),
+  looksList: invoke("looks:list"),
+  looksSave: invoke("looks:save"),
+  looksDelete: invoke("looks:delete"),
   // play
   asleep: fire("pet:asleep"),
   feed: fire("pet:feed"),
   // world
   worldGet: invoke("world:get"),
+  talkReply: fire("talk:reply"),
+  updateCheck: invoke("update:check"),
+  updateNow: fire("update:install"),
+  directInit: invoke("direct:init"),
+  directPick: fire("direct:pick"),
+  directCancel: fire("direct:cancel"),
+  journalGet: invoke("journal:get"),
+  chatInit: invoke("chat:init"),
+  openChat: fire("chat:open"),
+  chatAsk: fire("chat:ask"),
+  chatClear: fire("chat:clear"),
+  setYou: invoke("talk:set-you"),
   worldSend: invoke("world:send"),
   worldRecall: invoke("world:recall"),
   tummySpit: invoke("tummy:spit"),

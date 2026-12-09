@@ -15,6 +15,7 @@ export interface RunOptions {
   label: string;
   signal?: AbortSignal;
   onProgress?: (step: number, total: number, what: string) => void;
+  toClipboard?: (file: string) => Promise<void>;
 }
 
 export interface RunResult {
@@ -25,6 +26,8 @@ export interface RunResult {
   moved: { from: string; to: string }[];
   inputBytes: number;
   outputBytes: number;
+  /** The file put on the clipboard, if a clipboard step ran. */
+  copied?: string;
 }
 
 const sizeOf = (p: string) => {
@@ -77,6 +80,7 @@ export async function runTrick(trick: Trick, files: string[], opts: RunOptions):
     created: [],
     moved: [],
     signal: opts.signal,
+    toClipboard: opts.toClipboard,
   };
   const inputBytes = files.reduce((n, f) => n + sizeOf(f), 0);
   try {
@@ -107,7 +111,7 @@ export async function runTrick(trick: Trick, files: string[], opts: RunOptions):
       ctx.created.push(dest);
     }
     const outputBytes = ctx.created.reduce((n, f) => n + sizeOf(f), 0);
-    return { outputs, created: ctx.created, moved: ctx.moved, inputBytes, outputBytes };
+    return { outputs, created: ctx.created, moved: ctx.moved, inputBytes, outputBytes, copied: ctx.copied };
   } finally {
     await fsp.rm(workDir, { recursive: true, force: true });
   }

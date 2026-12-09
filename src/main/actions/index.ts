@@ -12,6 +12,7 @@ import { rename } from "./rename";
 import { move } from "./move";
 import { copy } from "./copy";
 import { zip } from "./zip";
+import { clipboard } from "./clipboard";
 
 export const actions: { [K in Step["action"]]: Action<Extract<Step, { action: K }>> } = {
   convert,
@@ -24,4 +25,5 @@ export const actions: { [K in Step["action"]]: Action<Extract<Step, { action: K 
   move,
   copy,
   zip,
+  clipboard,
 };

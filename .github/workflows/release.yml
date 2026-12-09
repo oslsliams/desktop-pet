@@ -24,7 +24,9 @@ jobs:
           # Mac machines: just run the workflow again.)
           - os: macos-latest
             dist: dist:mac
-            files: release/*.dmg
+            files: |
+              release/*.dmg
+              release/*.zip
           - os: windows-latest
             dist: dist:win
             files: release/*.exe
@@ -64,7 +66,8 @@ jobs:
           fail_on_unmatched_files: true
           overwrite_files: true
           body: |
-            **Mac (Apple silicon):** download the `.dmg`, drag the app to Applications, then right-click it → Open the first time.
+            **Mac (Apple silicon):** download the `.dmg`, drag the app to Applications, then right-click it → Open the first time. (The `.zip` is what the app's built-in updater uses.)
+            **Already installed 0.13 or newer?** Right-click the pet → Check for updates.
             **Windows:** download the `.exe`; if SmartScreen warns you, click More info → Run anyway.
 
             What's new: see [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).

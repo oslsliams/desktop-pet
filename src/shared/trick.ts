@@ -53,6 +53,9 @@ export const ZipStep = z
   .object({ action: z.literal("zip"), name: z.string().min(1).max(80).optional() })
   .strict();
 
+/** Put the result on the clipboard (images as images, anything else as its file path). */
+export const ClipboardStep = z.object({ action: z.literal("clipboard") }).strict();
+
 export const StepSchema = z.union([
   ConvertStep,
   ResizeStep,
@@ -64,6 +67,7 @@ export const StepSchema = z.union([
   MoveStep,
   CopyStep,
   ZipStep,
+  ClipboardStep,
 ]);
 
 export const TriggerSchema = z.discriminatedUnion("type", [
@@ -82,6 +86,8 @@ export const TriggerSchema = z.discriminatedUnion("type", [
       fileTypes: z.array(fileType).max(20).optional(),
     })
     .strict(),
+  // Runs on each new screenshot you take (watched in the screenshot folder; nothing is captured by us).
+  z.object({ type: z.literal("screenshot"), fileTypes: z.array(fileType).max(20).optional() }).strict(),
 ]);
 
 export const TrickSchema = z
@@ -107,6 +113,7 @@ export const ALLOWED_ACTIONS = [
   "move",
   "copy",
   "zip",
+  "clipboard",
 ] as const;
 
 /** Plain-English description of one step, for previews. */
@@ -132,11 +139,14 @@ export function describeStep(s: Step): string {
       return `Copy into ${s.folder}`;
     case "zip":
       return `Zip into ${s.name ?? "an archive"}`;
+    case "clipboard":
+      return "Copy it to the clipboard";
   }
 }
 
 export function describeTrigger(t: Trick["trigger"]): string {
   if (t.type === "drop") return `When you drop ${t.fileTypes.map((x) => x.toUpperCase()).join(", ")} files on me`;
+  if (t.type === "screenshot") return "When you take a screenshot";
   return `When you press ${t.keys}`;
 }
 
