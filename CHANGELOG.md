@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2: Mac download no longer "damaged"
+
+- Mac: the app is now properly signed as a whole (ad-hoc), so a downloaded copy no longer says it's "damaged and can't be opened". macOS shows the usual "can't be verified" message instead, with **Open Anyway** in System Settings → Privacy & Security.
+
 ## 0.13.1: Windows taskbar fix
 
 - Windows: Kile no longer sinks below or behind the taskbar.

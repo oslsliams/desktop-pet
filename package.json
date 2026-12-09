@@ -1,7 +1,7 @@
 {
   "name": "desktop-pet",
   "productName": "Desktop Pet",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "description": "A character you design that runs your desktop like a parkour course, and does file chores.",
   "main": "dist/main/index.js",
   "private": true,
@@ -97,7 +97,9 @@
       "extendInfo": {
         "NSAppleEventsUsageDescription": "Kile peeks at the name of the website in your front browser tab so he can comment on what you're doing. Nothing is saved or sent anywhere."
       },
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "win": {
       "target": [
