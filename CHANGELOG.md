@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.1: Windows taskbar fix
+
+- Windows: Kile no longer sinks below or behind the taskbar.
+  - If the taskbar auto-hides (or hasn't started yet at login), he keeps its height free.
+  - He re-checks where the taskbar is every 15 s.
+  - With display scaling (125%, 150%) his window can no longer creep larger and sink.
+  - He's put back in front of the taskbar after you click it.
+
 ## 0.13.0: He knows what you're up to, a logo, updates
 
 ### What you're doing

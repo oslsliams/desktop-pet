@@ -2,6 +2,7 @@
 // watcher, progress (XP/hats/streaks), focus + adventures and the shelf.
 // All file processing happens here; the renderer only draws.
 import "./profile"; // must stay first
+import { usableArea } from "./play/area";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -63,7 +64,7 @@ const broadcast = (channel: string, payload?: unknown) => BrowserWindow.getAllWi
 // ============================================================ pet window
 
 function clampToScreen(x: number, y: number) {
-  const area = screen.getDisplayNearestPoint({ x: x + PET_W / 2, y: y + PET_H / 2 }).workArea;
+  const area = usableArea(screen.getDisplayNearestPoint({ x: x + PET_W / 2, y: y + PET_H / 2 }));
   return {
     x: Math.min(Math.max(x, area.x - PET_W / 3), area.x + area.width - (PET_W * 2) / 3),
     y: Math.min(Math.max(y, area.y - PET_H / 2), area.y + area.height - PET_H),
@@ -71,7 +72,7 @@ function clampToScreen(x: number, y: number) {
 }
 
 function createPet() {
-  const { workArea } = screen.getPrimaryDisplay();
+  const workArea = usableArea(screen.getPrimaryDisplay());
   const s = store.getSettings();
   const start = s.position ? clampToScreen(s.position.x, s.position.y) : { x: workArea.x + workArea.width - PET_W - 40, y: workArea.y + workArea.height - PET_H };
   pet = new BrowserWindow({
@@ -149,7 +150,7 @@ let lastLandingBark = 0;
 
 function resetPosition() {
   if (!pet) return;
-  const { workArea } = screen.getPrimaryDisplay();
+  const workArea = usableArea(screen.getPrimaryDisplay());
   play?.setMode("idle");
   play?.teleport(workArea.x + workArea.width / 2, workArea.y + 200);
   pet.showInactive();
@@ -211,6 +212,7 @@ function reassertPet() {
     if (!screen.getAllDisplays().some((d) => p.x >= d.bounds.x - PET_W && p.x <= d.bounds.x + d.bounds.width)) resetPosition();
   }
   pet.setAlwaysOnTop(true, TOP_LEVEL);
+  if (process.platform === "win32") pet.moveTop(); // above the taskbar again, after it was clicked
   pet.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // Mac can report him visible after dropping him, so always re-show there; on Windows only when hidden.
   if (!hiddenOnPurpose && (process.platform !== "win32" || !pet.isVisible())) pet.showInactive(); // respect "Hide pet"
@@ -656,7 +658,7 @@ function openChat() {
     return;
   }
   const pb = pet?.getBounds();
-  const display = screen.getDisplayMatching(pb ?? { x: 0, y: 0, width: 1, height: 1 }).workArea;
+  const display = usableArea(screen.getDisplayMatching(pb ?? { x: 0, y: 0, width: 1, height: 1 }));
   const W = 360, H = 480;
   let x = pb ? pb.x + pb.width - 40 : display.x + display.width - W - 40;
   if (x + W > display.x + display.width) x = (pb?.x ?? display.x + display.width) - W + 40;
@@ -1342,7 +1344,7 @@ function returnFromExpedition(early = false) {
   checkAchievements();
   // Walk back in from the side of the screen.
   if (pet) {
-    const area = screen.getPrimaryDisplay().workArea;
+    const area = usableArea(screen.getPrimaryDisplay());
     play?.setMode("idle");
     play?.teleport(area.x + 30, area.y + area.height - 200, 7);
     pet.showInactive();

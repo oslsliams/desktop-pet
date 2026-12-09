@@ -2,6 +2,7 @@
 // on window tops, riding windows, being picked up and thrown, wandering,
 // and running routes across windows like a parkour course.
 import fs from "node:fs";
+import { usableArea } from "./area";
 import path from "node:path";
 import { ChildProcess, spawn } from "node:child_process";
 import { app, BrowserWindow, screen } from "electron";
@@ -74,6 +75,7 @@ export class PlayController {
   /** Where we last put the pet window, so we don't have to ask the window server every frame. */
   private winPos: { x: number; y: number; at: number } | null = null;
   private displayCache: Rect[] | null = null;
+  private displayAt = 0;
   private surfaceCache: { windows: unknown; areas: Rect[]; surfaces: Surface[] } | null = null;
   mode: Mode = "idle";
   private facing: 1 | -1 = 1;
@@ -89,7 +91,7 @@ export class PlayController {
   private lastOnY: number | null = null;
 
   constructor(private host: PlayHost) {
-    const area = screen.getPrimaryDisplay().workArea;
+    const area = usableArea(screen.getPrimaryDisplay());
     this.body = newBody(area.x + area.width - 200, area.y + area.height);
     this.body.stick = true;
   }
@@ -209,7 +211,14 @@ export class PlayController {
     return surfaces;
   }
   private areas(): Rect[] {
-    return (this.displayCache ??= screen.getAllDisplays().map((d) => ({ x: d.workArea.x, y: d.workArea.y, w: d.workArea.width, h: d.workArea.height })));
+    // Windows: the taskbar can show up after we start (launch at login) without a display event,
+    // so look again every 15 s there. Elsewhere display events are enough.
+    if (process.platform === "win32" && Date.now() - this.displayAt > 15_000) this.displayCache = null;
+    if (!this.displayCache) this.displayAt = Date.now();
+    return (this.displayCache ??= screen.getAllDisplays().map((d) => {
+      const a = usableArea(d);
+      return { x: a.x, y: a.y, w: a.width, h: a.height };
+    }));
   }
 
   // ------------------------------------------------------------ the loop
@@ -416,7 +425,7 @@ export class PlayController {
 
     if (now < this.wander.next) return null;
     this.wander.next = now + (this.host.saver() ? 14_000 + Math.random() * 14_000 : 9000 + Math.random() * 10_000);
-    const area = screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }).workArea;
+    const area = usableArea(screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }));
     const nearWall: "left" | "right" | null = b.x - area.x < 280 ? "left" : area.x + area.width - b.x < 280 ? "right" : null;
     const onWindow = !!surface && surface.id >= 0 && surface.x2 - surface.x1 > 160;
     const late = this.host.isLateNight();
@@ -587,7 +596,7 @@ export class PlayController {
     const b = this.body;
     const surfaces = this.surfaces();
     const win = this.windows.find((w) => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h);
-    const area = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea;
+    const area = usableArea(screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }));
     const floor = surfaces.find((s) => s.id < 0 && x >= s.x1 && x <= s.x2) ?? surfaces.find((s) => s.id < 0);
     let target: Surface | undefined;
     let finalX = x;
@@ -843,7 +852,7 @@ export class PlayController {
    */
   private findWall(cur: Surface): Act | null {
     const b = this.body;
-    const area = screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }).workArea;
+    const area = usableArea(screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }));
     const walls: { x: number; side: "left" | "right"; win?: number; top: number }[] = [
       { x: area.x, side: "left", top: area.y + 120 + Math.random() * Math.max(60, area.height * 0.4) },
       { x: area.x + area.width, side: "right", top: area.y + 120 + Math.random() * Math.max(60, area.height * 0.4) },
@@ -924,13 +933,13 @@ export class PlayController {
     if (!Number.isFinite(this.body.x) || !Number.isFinite(this.body.y)) {
       // Never hand the window manager a bad number: log it and drop him back onto the screen.
       console.error("play: bad body state", JSON.stringify(this.body), { w, footFromTop });
-      const a = screen.getPrimaryDisplay().workArea;
+      const a = usableArea(screen.getPrimaryDisplay());
       Object.assign(this.body, newBody(a.x + a.width / 2, a.y + 100), { stick: true });
     }
     const x = Math.round(this.body.x - w / 2);
     const y = Math.round(this.body.y - footFromTop);
     if (!this.moveWindow(pet, x, y, "place")) {
-      const a = screen.getPrimaryDisplay().workArea;
+      const a = usableArea(screen.getPrimaryDisplay());
       Object.assign(this.body, newBody(a.x + a.width / 2, a.y + 100), { stick: true });
       this.act = null;
     }
@@ -952,7 +961,12 @@ export class PlayController {
       this.winPos = { x: cx, y: cy, at: now };
     }
     if (this.winPos.x !== x || this.winPos.y !== y) {
-      pet.setPosition(x, y);
+      // Windows with display scaling (125%, 150%) can grow a window by a pixel on every move
+      // (an Electron bug), which slowly sinks him below the taskbar: pin the size each time.
+      if (process.platform === "win32") {
+        const { w, h } = this.host.petSize();
+        pet.setBounds({ x, y, width: w, height: h });
+      } else pet.setPosition(x, y);
       this.winPos.x = x;
       this.winPos.y = y;
     }
