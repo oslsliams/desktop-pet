@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0: Anonymous usage stats (only if you say yes)
+
+- Kile asks once, a little after launch, whether he can send anonymous usage counts. Nothing is sent unless you pick **Sure**, and you can change it in Settings → "Share anonymous usage stats".
+- What's sent (to Aptabase, a privacy-first analytics service for apps):
+  - app opened, active today, active this week;
+  - trick run (built-in or taught, dropped or screenshot);
+  - trick taught, chat (quick answer or big brain), outfit saved, focus started, update installed, activity comment (category only).
+  - Also the app version, Mac or Windows and its version, and language.
+- Never sent: names, file names or contents, websites, chat text, or any ID. Session ids are random and short-lived.
+- Daily and weekly users are counted with one "active today" / "active this week" event per copy, not by tracking anyone.
+
 ## 0.13.2: Mac download no longer "damaged"
 
 - Mac: the app is now properly signed as a whole (ad-hoc), so a downloaded copy no longer says it's "damaged and can't be opened". macOS shows the usual "can't be verified" message instead, with **Open Anyway** in System Settings → Privacy & Security.

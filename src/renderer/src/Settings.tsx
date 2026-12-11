@@ -28,6 +28,7 @@ interface S {
   showTray: boolean;
   watchActivity: boolean;
   checkUpdates: boolean;
+  usageStats: boolean | null;
 }
 interface State {
   settings: S;
@@ -277,6 +278,7 @@ export function Settings() {
           <button className="secondary danger" onClick={async () => (await api.resetSettings()) && (flash("Settings reset."), load())}>Reset settings</button>
         </div>
         <p className="muted small">Version {st.version}{st.update ? ` · ${st.update} is available` : ""}</p>
+        <Toggle label="Share anonymous usage stats" hint="how often Kile is opened and which features get used; never names, files or websites" checked={s.usageStats === true} onChange={(v) => update({ usageStats: v })} />
         <Toggle label="Check for updates" hint="once a day, from GitHub" checked={s.checkUpdates} onChange={(v) => update({ checkUpdates: v })} />
         <div className="row">
           {st.update

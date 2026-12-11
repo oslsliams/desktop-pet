@@ -21,6 +21,7 @@ export function sanitizeSettingsPatch(raw: unknown, ctx: SanitizeContext): Parti
   const out: Partial<Settings> = {};
   const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 
+  if (typeof patch.usageStats === "boolean") out.usageStats = patch.usageStats;
   if (typeof patch.petName === "string") out.petName = patch.petName.trim().slice(0, 30) || "Buddy";
   if (typeof patch.personality === "string" && ["chill", "hype", "sarcastic"].includes(patch.personality)) out.personality = patch.personality as Settings["personality"];
   if (typeof patch.speech === "string" && ["all", "less", "off"].includes(patch.speech)) out.speech = patch.speech as Settings["speech"];

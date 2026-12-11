@@ -24,6 +24,8 @@ import { LENGTHS, ZONES, rollExpedition } from "../shared/world";
 import { BarkContext, isMeetingApp, newMemory, pickBark } from "../shared/barks";
 import { Activity, classifyApp, classifyTab, describeActivity, isBrowserApp, newTrack, track } from "../shared/activity";
 import { macTab, stopForeground, winForeground } from "./tabs";
+import { Usage, type UsageEvent, type UsageProps } from "./usage";
+import { APTABASE_APP_KEY } from "./usage-key";
 import { REPO, checkForUpdate, download, installMacZip, installWindows, type Update } from "./updater";
 import { CONVERSATIONS, Memory, TalkContext, answer, bondLevel, BOND_LEVELS, favouriteApp, fillTalk, pickConversation, recordEvent, recordPresence, rollDay, sanitizeBond, writeJournal } from "../shared/bond";
 import { randomUUID } from "node:crypto";
@@ -442,7 +444,7 @@ async function activityTick() {
   const before = lastUnprompted;
   bark(mark === "start" ? "activity" : "activity-long", {}, { unprompted: true });
   actTrack.commented.push(mark); // a skipped moment isn't retried
-  if (lastUnprompted !== before) lastActComment = Date.now();
+  if (lastUnprompted !== before) (lastActComment = Date.now()), stat("activity_comment", { kind: a.kind });
 }
 
 // ============================================================ updates
@@ -484,11 +486,13 @@ async function installUpdate() {
     });
     if (process.platform === "win32") {
       react("happy", "Installing! I'll be right back.", { important: true });
+      stat("update_installed", { to: u.version });
       installWindows(file);
       setTimeout(() => app.quit(), 1500);
     } else if (file.endsWith(".zip")) {
       try {
         await installMacZip(file, path.resolve(process.execPath, "../../.."), process.pid);
+        stat("update_installed", { to: u.version });
         react("happy", "Restarting to update. Back in a sec!", { important: true });
         setTimeout(() => app.quit(), 1500);
       } catch {
@@ -505,6 +509,50 @@ async function installUpdate() {
   } finally {
     updating = false;
   }
+}
+
+// ============================================================ anonymous usage stats
+// Off until the user says yes (Kile asks once, a little after launch). See src/main/usage.ts
+// for exactly what is sent. Without an app key in src/main/usage-key.ts nothing happens at all.
+
+let usage: Usage | null = null;
+const stat = (name: UsageEvent, props?: UsageProps) => usage?.track(name, props);
+function usageHeartbeat() {
+  if (usage) store.setUsage(usage.heartbeat(store.getUsage()));
+}
+function startUsage(firstRun: boolean) {
+  store.setUsage(store.getUsage()); // remembers the install date the first time
+  usage = new Usage(APTABASE_APP_KEY, {
+    appVersion: app.getVersion(),
+    osName: process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : process.platform,
+    osVersion: process.getSystemVersion(),
+    locale: app.getLocale(),
+    engineVersion: process.versions.electron,
+    isDebug: !app.isPackaged,
+  }, () => store.getSettings().usageStats === true);
+  if (!usage.configured) return;
+  stat("app_open");
+  usageHeartbeat();
+  setInterval(usageHeartbeat, 3_600_000); // a new day or week while he's running
+  // Ask once (again next launch if the bubble was ignored). Not during the first-run character setup.
+  if (store.getSettings().usageStats === null) setTimeout(askUsage, firstRun || process.argv.includes("--ask-usage") ? (process.argv.includes("--ask-usage") ? 4000 : 4 * 60_000) : 45_000);
+}
+function askUsage() {
+  if (store.getSettings().usageStats !== null) return;
+  react("wave", "Can I send my maker anonymous usage counts, like how often I'm opened and which tricks get used? No names, files or websites. Ever.", {
+    important: true,
+    actions: [{ label: "Sure", kind: "run", payload: { usage: true } }, { label: "No thanks", kind: "run", payload: { usage: false } }],
+  });
+}
+function setUsageChoice(on: boolean) {
+  store.updateSettings({ usageStats: on });
+  broadcast("settings:changed");
+  if (on) {
+    stat("stats_on");
+    stat("app_open");
+    usageHeartbeat();
+    react("happy", "Thanks! You can change this in Settings any time.", { important: true });
+  } else react("idle", "No problem. Nothing gets sent.", { important: true });
 }
 
 // ============================================================ memory, bond, conversations, journal
@@ -690,6 +738,7 @@ function chatAsk(raw: string) {
   chatLog.push({ id: randomUUID(), from: "you", text });
   const ctx = pocketContext();
   const quick = pocketReply(text, ctx);
+  stat("chat", { brain: quick ? "pocket" : brain.status === "available" ? "big" : "pocket" });
   if (quick) {
     if (quick.setYou) {
       mem.you = quick.setYou;
@@ -908,6 +957,7 @@ async function pump() {
     const saved = compressing ? Math.max(0, r.inputBytes - r.outputBytes) : 0;
     bumpStats({ files: job.files.length, tricks: 1, bytesSaved: saved });
     recordActivity();
+    stat("trick_run", { kind: resolved.saved ? "taught" : "built-in", trigger: job.screenshot ? "screenshot" : "drop", files: Math.min(job.files.length, 50) });
     awardXp(XP.trick(job.files.length) + (job.fromSuggestion ? XP.suggestionBonus : 0), "trick");
     // Clipboard-only result (e.g. screenshot → clipboard): a quick camera flash and a line, no file buttons.
     if (r.copied && !r.created.length && !r.moved.length) {
@@ -1079,6 +1129,7 @@ const focus: { mode: "idle" | "focus" | "adventure"; endsAt: number; minutes: nu
 function startFocus(minutes = store.getSettings().focusMinutes) {
   if (focus.mode !== "idle") stopFocus(false);
   focus.mode = "focus";
+  stat("focus_started", { minutes: Math.round(minutes) });
   focus.minutes = Math.max(1, Math.min(180, Math.round(minutes)));
   focus.endsAt = Date.now() + focus.minutes * 60_000;
   clearTimeout(focus.timer);
@@ -1656,7 +1707,7 @@ function registerIpc() {
   ipcMain.on("pet:copy", (_e, t: string) => t && clipboard.writeText(String(t)));
   ipcMain.on("pet:undo", (_e, at?: string) => undo(at));
   ipcMain.on("pet:cancel", () => cancelRunning());
-  ipcMain.on("pet:bubble-run", (_e, payload: { wearHat?: string; open?: string; focus?: boolean }) => {
+  ipcMain.on("pet:bubble-run", (_e, payload: { wearHat?: string; open?: string; focus?: boolean; usage?: boolean }) => {
     if (payload?.wearHat && unlockedHats(store.getProgress().xp).some((h) => h.id === payload.wearHat)) {
       store.updateSettings({ hat: payload.wearHat });
       pushState();
@@ -1664,6 +1715,7 @@ function registerIpc() {
     if (payload?.open === "backpack") openBackpack();
     if (payload?.open?.startsWith("world")) openWorld(payload.open.split(":")[1]);
     if (payload?.focus) startFocus();
+    if (typeof payload?.usage === "boolean") setUsageChoice(payload.usage);
   });
   ipcMain.on("pet:ignore-suggestion", (_e, kind: string) => {
     const s = store.getSettings();
@@ -1886,6 +1938,7 @@ function registerIpc() {
     } else {
       const saved = store.saveTrick(parsed.data);
       bumpStats({ taught: 1 });
+      stat("trick_taught", { trigger: parsed.data.trigger.type, steps: parsed.data.steps.length });
       recordActivity();
       awardXp(XP.teach, "teach");
       react("happy", `Learned “${saved.name}”!`, { important: true });
@@ -2064,6 +2117,7 @@ async function wearAvatar(raw: unknown): Promise<{ ok: boolean; reason?: string 
   broadcast("settings:changed");
   refreshTray();
   react("happy", `Ta-da! I'm ${config.name} now.`, { important: true });
+  stat("outfit_saved");
   return { ok: true };
 }
 
@@ -2096,6 +2150,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     registerIpc();
     const firstRun = await ensureCharacter();
+    startUsage(firstRun);
     createPet();
     if (firstRun) setTimeout(() => openCustomize(), 1500); // make your own runner
     startPlay();
@@ -2170,6 +2225,12 @@ if (!app.requestSingleInstanceLock()) {
       };
       setTimeout(next, 3000);
     }
+    // Developer aid: `--shot=path.png` saves a picture of the window that --open opened (for docs and the portfolio).
+    const shot = process.argv.find((a) => a.startsWith("--shot="))?.slice(7);
+    if (shot) setTimeout(() => {
+      const w = BrowserWindow.getAllWindows().filter((x) => x !== pet && x.isVisible()).pop();
+      void w?.webContents.capturePage().then((img) => (fs.writeFileSync(shot, img.toPNG()), console.log("[shot]", shot)));
+    }, 6000);
     ({ customize: openCustomize, settings: openSettings, teach: () => openTeach(), backpack: openBackpack, world: () => openWorld("explore"), journal: () => openWorld("journal"), direct: () => setTimeout(openDirect, 2500), talk: () => setTimeout(() => startConversation(), 2500), chat: () => setTimeout(openChat, 1500) } as Record<string, () => unknown>)[open ?? ""]?.();
   });
   app.on("before-quit", () => (quitting = true));

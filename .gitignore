@@ -6,3 +6,4 @@ test-files/out
 .DS_Store
 *.log
 native/bin
+footage

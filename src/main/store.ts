@@ -46,6 +46,8 @@ export interface Settings {
   watchActivity: boolean;
   /** Check GitHub for a newer version once a day. */
   checkUpdates: boolean;
+  /** Anonymous usage stats: null = not asked yet, then the user's yes/no. */
+  usageStats: boolean | null;
   hat: string | null;
 }
 
@@ -100,6 +102,8 @@ interface Schema {
   avatar: AvatarConfig | null;
   /** Saved looks (the wardrobe), newest first. */
   looks: { id: string; name: string; config: AvatarConfig; savedAt: string }[];
+  /** For anonymous usage stats: install time and the last day/week reported (no identifiers). */
+  usage?: { installedAt: number; lastDay: string; lastWeek: string };
   tummy: Tummy;
   world: World;
   /** The pet's memory of you, bond score and journal (see shared/bond.ts). */
@@ -137,6 +141,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showTray: true,
   watchActivity: true,
   checkUpdates: true,
+  usageStats: null,
   hat: null,
 };
 const DEFAULT_PROGRESS: Progress = {
@@ -234,6 +239,8 @@ export function importAll(data: { settings?: Partial<Settings>; tricks?: SavedTr
 
 export const getAvatar = (): AvatarConfig | null => read("avatar");
 export const setAvatar = (a: AvatarConfig) => store.set("avatar", a);
+export const getUsage = () => ({ installedAt: Date.now(), lastDay: "", lastWeek: "", ...(read("usage") as object) }) as NonNullable<Schema["usage"]>;
+export const setUsage = (u: NonNullable<Schema["usage"]>) => store.set("usage", u);
 export const getLooks = (): Schema["looks"] => read("looks") ?? [];
 export const setLooks = (l: Schema["looks"]) => store.set("looks", l.slice(0, 12));
 

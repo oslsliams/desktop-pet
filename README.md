@@ -49,6 +49,7 @@ The app isn't code-signed yet, so your system will warn you the first time:
 - **Chat** (double-click, or ⌘⌥K): ask anything. Commands and quick questions are answered instantly; on a Mac with Apple Intelligence, everything else uses Apple's on-device model. Nothing leaves your computer.
 - **Knows what you're up to**: comments on the site or app in front (YouTube, GitHub, Docs, shopping…). It reads only the site name, keeps nothing, and skips private, banking and health pages. You can turn it off in Settings.
 - **Updates from the app**: right-click → Check for updates.
+- **Anonymous usage stats, only if you say yes**: Kile asks once whether he can send counts like how often he's opened and which features get used. No names, files, websites or IDs. Change it any time in Settings.
 - **Screenshot skills**: "When I take a screenshot, copy it to my clipboard" (or resize, convert, file it away).
 - **Teach a Trick** in plain English: it fills in the steps, you check the preview and save. No AI, no API key.
 - **Feed** it junk files (old screenshots, duplicates, installers): they go to its tummy, not the bin, and you can spit them back out.

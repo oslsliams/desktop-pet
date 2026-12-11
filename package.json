@@ -1,7 +1,7 @@
 {
   "name": "desktop-pet",
   "productName": "Desktop Pet",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "description": "A character you design that runs your desktop like a parkour course, and does file chores.",
   "main": "dist/main/index.js",
   "private": true,
