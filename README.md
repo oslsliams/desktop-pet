@@ -113,6 +113,10 @@ Electron, React and TypeScript. Images with sharp, PDFs with pdf-lib, audio/vide
 
 Kile works offline. He only goes online to check for updates and, **only if you say yes**, to send anonymous usage counts (no names, files, websites or IDs). The full details are in the **[privacy policy](PRIVACY.md)**.
 
+## Who made this
+
+Kile is made by [Unseen Interactive](https://unseeninteractive.org) · [GitHub](https://github.com/oslsliams) · [LinkedIn](https://www.linkedin.com/in/liam-espedido-67a36239b/)
+
 ## License
 
 [MIT](LICENSE): free to use, change and share.
