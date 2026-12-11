@@ -49,8 +49,15 @@ jobs:
       - name: Build installer
         run: npm run ${{ matrix.dist }}
         env:
-          # No signing certificate yet: build unsigned instead of failing.
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Mac signing + notarization turn on by themselves once these repository secrets exist
+          # (Settings → Secrets and variables → Actions). Until then the Mac app is ad-hoc signed.
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CERT_P12_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CERT_PASSWORD || '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Windows stays unsigned for now.
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ runner.os == 'macOS' && 'true' || 'false' }}
 
       - name: Work out the version
         id: version

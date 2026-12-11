@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.1: Open source, privacy policy, notarization-ready
+
+- Kile is now open source under the [MIT license](LICENSE).
+- New [privacy policy](PRIVACY.md) that lists exactly what Kile reads, keeps and sends, linked from Settings.
+- The Mac build signs and notarizes automatically once Apple Developer credentials are added to the repository (see README); until then it's ad-hoc signed as before.
+- README: demo GIF, download links and first-launch steps.
+
 ## 0.14.0: Anonymous usage stats (only if you say yes)
 
 - Kile asks once, a little after launch, whether he can send anonymous usage counts. Nothing is sent unless you pick **Sure**, and you can change it in Settings → "Share anonymous usage stats".

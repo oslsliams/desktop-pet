@@ -1,33 +1,43 @@
-# Desktop Pet
+# Kile: the desktop pet you design
 
-<p align="center"><img src="docs/logo/logo-512.png" width="160" alt="Desktop Pet logo"></p>
+<p align="center"><img src="docs/logo/logo-512.png" width="140" alt="Kile logo"></p>
 
-A little character you design yourself, living on your desktop and running it like a parkour course. It sprints across your windows, makes precise jumps, catches ledges, climbs window sides, wall-jumps with a flip and rolls out of big drops, scarf trailing behind. It also does handy file chores.
+<p align="center">
+  <a href="https://github.com/oslsliams/desktop-pet/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/oslsliams/desktop-pet?label=download&color=7c5cff"></a>
+  <img alt="Mac and Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
+  <img alt="Free" src="https://img.shields.io/badge/price-free-ff9fb8">
+</p>
 
-Free, offline, no account. Mac and Windows.
+<p align="center"><img src="docs/media/kile-parkour-run.gif" width="720" alt="Kile running and jumping between windows"></p>
+
+A little character you design yourself, living on your desktop and running it like a parkour course. He sprints across your windows, makes precise jumps, catches ledges, climbs window sides and rolls out of big drops. Drop a file on him and he converts or shrinks it.
+
+**Free · open source (MIT) · no account · works offline · Mac and Windows.**
 
 ## Download
 
-Grab the latest version from the **[Releases page](../../releases/latest)**:
+**[unseeninteractive.org/projects/kile](https://unseeninteractive.org/projects/kile)**, or the **[latest GitHub release](https://github.com/oslsliams/desktop-pet/releases/latest)**:
 
 | System | File |
 |---|---|
 | Mac (Apple silicon: M1 and newer) | `Desktop-Pet-x.y.z-arm64.dmg` |
 | Windows 10/11 | `Desktop-Pet-Setup-x.y.z.exe` |
 
+Already have it? Right-click Kile → **Check for updates…** and he updates himself.
+
 ### First launch
 
-The app isn't code-signed yet, so your system will warn you the first time:
+The app isn't notarized by Apple yet, so your system asks once:
 
-- **Mac:** open the `.dmg` and drag Desktop Pet into Applications. The first time, **right-click the app → Open → Open**. If macOS says the app is "damaged", run this once in Terminal, then open it normally:
-  ```bash
-  xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"
-  ```
+- **Mac:** open the `.dmg` and drag Desktop Pet into Applications. Open it; when macOS says it can't verify the app, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 - **Windows:** if SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+
+<p align="center"><img src="docs/media/kile-outfit-lineup.png" width="760" alt="Kile in a dozen different outfits"></p>
 
 ## What it does
 
-**Make your runner.** The Character Creator has 236 parts across 10 styles (streetwear, Y2K, kawaii, goth, techwear and more). Your character is the pet. Give them a scarf and it trails behind them when they move.
+**Make your runner.** The Character Creator has hundreds of parts across 12 styles (streetwear, Y2K, kawaii, goth, coquette, preppy and more). Your character is the pet. Give them a scarf and it trails behind them when they move.
 
 **Your desktop is the course.**
 - Runs routes between windows: sprint, crouch, jump, land exactly where they aimed.
@@ -81,6 +91,28 @@ Releases are built by GitHub Actions ([.github/workflows/release.yml](.github/wo
 
 That's it: a changed `package.json` on `main` builds the Mac and Windows installers and publishes them as release `v<version>` (about 10 minutes). You can also start it by hand from **Actions → Release → Run workflow**.
 
+### Signing and notarizing the Mac app
+
+With an Apple Developer account, add these repository secrets (**Settings → Secrets and variables → Actions**) and the next release is signed with your Developer ID and notarized automatically, with no "can't verify" prompt for users:
+
+| Secret | What it is |
+|---|---|
+| `MAC_CERT_P12_BASE64` | Your **Developer ID Application** certificate exported as `.p12`, then `base64 -i cert.p12` |
+| `MAC_CERT_PASSWORD` | The password you set when exporting the `.p12` |
+| `APPLE_ID` | Your Apple Account email |
+| `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password from [account.apple.com](https://account.apple.com) |
+| `APPLE_TEAM_ID` | Your 10-character Team ID (developer.apple.com → Membership) |
+
+Without them the Mac build is ad-hoc signed, as before ([scripts/dist-mac.mjs](scripts/dist-mac.mjs)).
+
 ## Tech
 
-Electron, React and TypeScript. Images with sharp, PDFs with pdf-lib, audio/video with ffmpeg. Everything runs locally.
+Electron, React and TypeScript. Images with sharp, PDFs with pdf-lib, audio/video with ffmpeg. Everything runs locally; chat uses Apple's on-device model on Macs that have it.
+
+## Privacy
+
+Kile works offline. He only goes online to check for updates and, **only if you say yes**, to send anonymous usage counts (no names, files, websites or IDs). The full details are in the **[privacy policy](PRIVACY.md)**.
+
+## License
+
+[MIT](LICENSE): free to use, change and share.

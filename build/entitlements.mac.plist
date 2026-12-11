@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Electron's JavaScript engine needs these under the hardened runtime. -->
+  <key>com.apple.security.cs.allow-jit</key><true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+  <!-- Native image/video libraries (sharp, ffmpeg) are loaded from the app bundle. -->
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <!-- Asking the front browser for its tab ("Comment on what I'm doing"). -->
+  <key>com.apple.security.automation.apple-events</key><true/>
+</dict>
+</plist>

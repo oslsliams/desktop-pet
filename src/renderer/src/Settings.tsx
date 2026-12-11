@@ -279,6 +279,7 @@ export function Settings() {
         </div>
         <p className="muted small">Version {st.version}{st.update ? ` · ${st.update} is available` : ""}</p>
         <Toggle label="Share anonymous usage stats" hint="how often Kile is opened and which features get used; never names, files or websites" checked={s.usageStats === true} onChange={(v) => update({ usageStats: v })} />
+        <p className="muted small"><a href="#" onClick={(e) => { e.preventDefault(); api.open("https://github.com/oslsliams/desktop-pet/blob/main/PRIVACY.md"); }}>Privacy policy</a>: exactly what Kile reads, keeps and sends.</p>
         <Toggle label="Check for updates" hint="once a day, from GitHub" checked={s.checkUpdates} onChange={(v) => update({ checkUpdates: v })} />
         <div className="row">
           {st.update

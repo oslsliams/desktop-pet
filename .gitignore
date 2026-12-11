@@ -9,3 +9,6 @@ native/bin
 footage
 CLAUDE.md
 .claude/
+marketing
+.trailer*.cjs
+.footage*.cjs
