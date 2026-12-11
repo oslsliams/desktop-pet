@@ -24,6 +24,13 @@ jobs:
           # Mac machines: just run the workflow again.)
           - os: macos-latest
             dist: dist:mac
+            test: true
+            files: |
+              release/*.dmg
+              release/*.zip
+          # Intel Macs. Built on an Intel machine so the native image/video libraries match.
+          - os: macos-15-intel
+            dist: dist:mac:x64
             files: |
               release/*.dmg
               release/*.zip
@@ -43,7 +50,7 @@ jobs:
         run: npm ci
 
       - name: Test
-        if: runner.os == 'macOS'
+        if: matrix.test
         run: npm test
 
       - name: Build installer
@@ -73,7 +80,7 @@ jobs:
           fail_on_unmatched_files: true
           overwrite_files: true
           body: |
-            **Mac (Apple silicon):** download the `.dmg`, drag the app to Applications, then right-click it → Open the first time. (The `.zip` is what the app's built-in updater uses.)
+            **Mac:** download the `-arm64.dmg` for Apple silicon (M1 and newer) or the `-x64.dmg` for Intel Macs, drag the app to **Applications** and open it from there. When macOS says it can't verify it, go to System Settings → Privacy & Security → **Open Anyway**, then **Open** again and enter your password. If it still won't start, run `xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"` in Terminal once. (The `.zip` is what the app's built-in updater uses.)
             **Already installed 0.13 or newer?** Right-click the pet → Check for updates.
             **Windows:** download the `.exe`; if SmartScreen warns you, click More info → Run anyway.
 

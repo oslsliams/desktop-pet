@@ -1,7 +1,7 @@
 {
   "name": "desktop-pet",
   "productName": "Desktop Pet",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "description": "A character you design that runs your desktop like a parkour course, and does file chores.",
   "main": "dist/main/index.js",
   "private": true,
@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dist:mac": "npm run build:helper && npm run build && node scripts/dist-mac.mjs",
     "dist:win": "npm run build && electron-builder --win --x64 --publish never",
-    "build:helper": "mkdir -p native/bin && (command -v swiftc >/dev/null && swiftc -O native/windows.swift -o native/bin/windows-helper || echo \"swiftc not found: Kile will only use screen floors\") && (swiftc -O -parse-as-library native/brain.swift -o native/bin/brain-helper || echo \"FoundationModels not available: chat will use the pocket brain only\")"
+    "build:helper": "mkdir -p native/bin && (command -v swiftc >/dev/null && swiftc -O native/windows.swift -o native/bin/windows-helper || echo \"swiftc not found: Kile will only use screen floors\") && (swiftc -O -parse-as-library native/brain.swift -o native/bin/brain-helper || echo \"FoundationModels not available: chat will use the pocket brain only\")",
+    "dist:mac:x64": "npm run build:helper && npm run build && node scripts/dist-mac.mjs --x64"
   },
   "dependencies": {
     "ffmpeg-static": "^5.3.0",

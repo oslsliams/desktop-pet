@@ -22,15 +22,25 @@ A little character you design yourself, living on your desktop and running it li
 | System | File |
 |---|---|
 | Mac (Apple silicon: M1 and newer) | `Desktop-Pet-x.y.z-arm64.dmg` |
+| Mac (Intel) | `Desktop-Pet-x.y.z-x64.dmg` |
 | Windows 10/11 | `Desktop-Pet-Setup-x.y.z.exe` |
 
 Already have it? Right-click Kile → **Check for updates…** and he updates himself.
+
+Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple silicon; "Processor: Intel…" means Intel. macOS 13 Ventura or newer is required.
 
 ### First launch
 
 The app isn't notarized by Apple yet, so your system asks once:
 
-- **Mac:** open the `.dmg` and drag Desktop Pet into Applications. Open it; when macOS says it can't verify the app, go to **System Settings → Privacy & Security** and click **Open Anyway**.
+- **Mac:**
+  1. Open the `.dmg` and **drag Desktop Pet into Applications** (don't run it from the disk image).
+  2. Open it from Applications. macOS says it can't verify the app: click **Done**.
+  3. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, then click **Open** again in the next box and enter your password. (This button only appears for about an hour after step 2.)
+  4. Still won't start? Run this once in Terminal, then open it normally:
+     ```bash
+     xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"
+     ```
 - **Windows:** if SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 
 <p align="center"><img src="docs/media/kile-outfit-lineup.png" width="760" alt="Kile in a dozen different outfits"></p>

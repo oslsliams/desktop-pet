@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.2: Intel Macs
+
+- New **Intel Mac** download (`Desktop-Pet-x.y.z-x64.dmg`). Until now Kile only ran on Apple silicon (M1 and newer), so on Intel Macs it wouldn't open even after "Open Anyway".
+- The in-app updater picks the right Mac download (Apple silicon or Intel) by itself.
+- Fixed: the Mac release build failed when no Apple signing secrets were set, so the 0.14.1 release had no Mac download.
+- Clearer Mac first-launch steps (Open Anyway needs a second "Open" and your password), with a Terminal fallback.
+
 ## 0.14.1: Open source, privacy policy, notarization-ready
 
 - Kile is now open source under the [MIT license](LICENSE).

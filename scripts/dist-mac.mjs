@@ -13,11 +13,14 @@ const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 // CSC_LINK as "the current folder". Treat empty as not set.
 for (const k of ["CSC_LINK", "CSC_KEY_PASSWORD", "APPLE_ID", "APPLE_APP_SPECIFIC_PASSWORD", "APPLE_TEAM_ID"]) if (!process.env[k]) delete process.env[k];
 const signed = !!(process.env.CSC_LINK && process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD && process.env.APPLE_TEAM_ID);
-const args = ["electron-builder", "--mac", "--arm64", "--publish", "never"];
+// `--x64` builds for Intel Macs (run it on an Intel machine so native modules match).
+const arch = process.argv.includes("--x64") ? "x64" : "arm64";
+const args = ["electron-builder", "--mac", `--${arch}`, "--publish", "never"];
 const env = { ...process.env };
+const config = structuredClone(pkg.build);
+config.mac.target = [{ target: "dmg", arch: [arch] }, { target: "zip", arch: [arch] }];
 
 if (signed) {
-  const config = structuredClone(pkg.build);
   delete config.mac.identity; // let electron-builder use the Developer ID certificate
   Object.assign(config.mac, {
     hardenedRuntime: true,
@@ -25,14 +28,14 @@ if (signed) {
     entitlementsInherit: "build/entitlements.mac.plist",
     notarize: true,
   });
-  const file = path.join(os.tmpdir(), `kile-builder-${process.pid}.json`);
-  fs.writeFileSync(file, JSON.stringify(config));
-  args.push("--config", file);
   env.CSC_IDENTITY_AUTO_DISCOVERY = "true";
-  console.log("Signing with Developer ID and notarizing.");
+  console.log(`Signing with Developer ID and notarizing (${arch}).`);
 } else {
-  console.log("No Apple credentials: building an ad-hoc signed app (users see a 'can't verify' prompt once).");
+  console.log(`No Apple credentials: building an ad-hoc signed app for ${arch} (users see a 'can't verify' prompt once).`);
 }
+const file = path.join(os.tmpdir(), `kile-builder-${process.pid}.json`);
+fs.writeFileSync(file, JSON.stringify(config));
+args.push("--config", file);
 
 const r = spawnSync("npx", args, { stdio: "inherit", env });
 process.exit(r.status ?? 1);
