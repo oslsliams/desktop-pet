@@ -83,7 +83,7 @@ Research basis: VPet's 200+ animations and many ways to interact; Shimeji and De
 - **Look codes:** copy your look as a code and paste a friend's.
 - **Outfit of the day** (right-click → Outfits, with 2 or more saved looks): wears a different saved look each new day.
 - **Playtest fixes:**
-  - From two AI testers:
+  - From playtesting:
     - Coquette and Preppy no longer show empty sections.
     - Random looks are friendlier.
     - One clearly labelled accent colour.

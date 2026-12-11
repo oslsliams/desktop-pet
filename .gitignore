@@ -7,3 +7,5 @@ test-files/out
 *.log
 native/bin
 footage
+CLAUDE.md
+.claude/
