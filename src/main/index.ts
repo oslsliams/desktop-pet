@@ -714,7 +714,7 @@ function pocketContext(): PocketContext {
 function chatState() {
   const a = intel?.assistant;
   const s = store.getSettings().assistant;
-  return { log: a?.log ?? [], busy: !!a?.busy, brain: s.enabled ? s.brain : "none", appleStatus: brain.status, voice: voice?.state() ?? "off", awareness: s.awareness };
+  return { log: a?.log ?? [], busy: !!a?.busy, brain: s.enabled ? s.brain : "none", appleStatus: brain.status, voice: voiceState(), awareness: s.awareness };
 }
 
 function chatPush() {
@@ -764,8 +764,9 @@ async function onPocket(quick: PocketReply): Promise<string> {
     mem.you = quick.setYou;
     memDirty = true;
   }
-  if (quick.remind && intel) {
+  if (quick.remind) {
     // Timers and "in 10 min" reminders now go through the action registry and survive restarts.
+    const intel = useIntel();
     const out = quick.remind.what
       ? await intel.executor.propose("set_reminder", { at: new Date(Date.now() + quick.remind.ms).toISOString(), text: quick.remind.what }, "user")
       : await intel.executor.propose("set_timer", { seconds: Math.round(quick.remind.ms / 1000) }, "user");
@@ -779,7 +780,7 @@ async function onPocket(quick: PocketReply): Promise<string> {
 }
 
 function chatAsk(raw: string, attachments: string[] = []) {
-  if (!intel) return;
+  const intel = useIntel();
   touched();
   const s = store.getSettings().assistant;
   stat("chat", { brain: s.enabled && s.brain !== "none" ? (s.brain === "apple" ? "big" : s.brain) : "pocket" });
@@ -787,7 +788,7 @@ function chatAsk(raw: string, attachments: string[] = []) {
 }
 
 function chatClear() {
-  if (!intel || intel.assistant.busy) return; // wait for the answer in flight
+  if (!intel || intel.assistant.busy) return; // nothing to clear yet, or wait for the answer in flight
   intel.assistant.clear();
   brain.reset(brainInstructions(pocketContext()));
   chatPush();
@@ -805,7 +806,12 @@ function setAssistState(st: AssistState, detail?: string) {
   if (st === "success" || st === "error") assistTimer = setTimeout(() => setAssistState("idle"), 2500);
 }
 
-function startIntel() {
+/** The assistant, created on first use (chat, Command Center, AI settings) or at launch only if reminders are waiting. */
+function useIntel(): Intel {
+  return intel ?? startIntel();
+}
+
+function startIntel(): Intel {
   intel = createIntel({
     brain,
     say: (text, anim) => chatSay(text, anim),
@@ -832,6 +838,19 @@ function startIntel() {
     workflowNames: () => store.getTricks().flatMap((t) => (!t.disabled && t.trigger.type === "command" ? [t.name, ...(t.trigger.phrase ? [t.trigger.phrase] : [])] : [])),
   });
   intel.reminders.start();
+  return intel;
+}
+
+/** Voice state without starting voice: "idle" means ready to listen on the first press. */
+function voiceState(): string {
+  if (voice) return voice.state();
+  const a = store.getSettings().assistant;
+  return a.enabled && a.voice.enabled ? "idle" : "off";
+}
+
+/** Push-to-talk, created the first time it's used (the helper process starts only on the first press). */
+function useVoice(): Voice {
+  if (voice) return voice;
   voice = new Voice({
     platform: process.platform,
     helper: process.platform !== "darwin" ? null : app.isPackaged ? path.join(process.resourcesPath, "native", "listen-helper") : path.join(app.getAppPath(), "native", "bin", "listen-helper"),
@@ -848,6 +867,7 @@ function startIntel() {
     onError: (msg) => react("confused", msg, { important: true }),
   });
   syncVoice();
+  return voice;
 }
 
 /** Voice follows Settings: on only if the assistant and voice are both on. */
@@ -1125,7 +1145,7 @@ async function desktopStep(step: DesktopStep): Promise<{ ok: boolean; text: stri
     chatSay(step.text, "talk");
     return { ok: true, text: step.text };
   }
-  if (!intel) return { ok: false, text: "Not ready yet." };
+  const intel = useIntel();
   const [id, params] =
     step.action === "open_app" ? ["open_app", { name: step.app }]
     : step.action === "open_url" ? ["open_url", { url: step.url }]
@@ -1758,7 +1778,7 @@ function registerHotkeys() {
   safe("CommandOrControl+Alt+K", () => openChat());
   safe("CommandOrControl+Alt+J", () => openCenter());
   const va = store.getSettings().assistant;
-  if (va.enabled && va.voice.enabled && !safe(va.voice.hotkey, () => voice?.toggle())) {
+  if (va.enabled && va.voice.enabled && !safe(va.voice.hotkey, () => useVoice().toggle())) {
     setTimeout(() => react("confused", `Couldn't use ${va.voice.hotkey} for push-to-talk. Another app may own it. Pick another in Command Center → Settings.`, { error: true }), 4000);
   }
   for (const t of store.getTricks()) {
@@ -2123,7 +2143,7 @@ function registerIpc() {
           return false;
         }
       },
-      appExists: (n) => intel?.appExists(n) ?? true,
+      appExists: (n) => useIntel().appExists(n),
     });
     store.addWorkflowRun({ at: new Date().toISOString(), trick: parsed.data.name, trigger: parsed.data.trigger.type, ok: true, dryRun: true, summary: `${plan.steps.length} steps, ${plan.warnings.length} warnings` });
     return { ok: true, plan: { ...plan, files: { kept: plan.files.kept.map((f) => path.basename(f)), skipped: plan.files.skipped.map((f) => path.basename(f)) } } };
@@ -2245,11 +2265,11 @@ async function assistantInfo() {
   return {
     settings: s.assistant,
     watchActivity: s.watchActivity,
-    keys: intel?.keys.status() ?? { anthropic: false, openai: false },
-    canEncrypt: (await intel?.keys.available()) ?? false,
+    keys: useIntel().keys.status(),
+    canEncrypt: await useIntel().keys.available(),
     appleStatus: brain.status,
     platform: process.platform,
-    voice: voice?.state() ?? "off",
+    voice: voiceState(),
   };
 }
 
@@ -2269,15 +2289,15 @@ function registerIntelIpc() {
     return assistantInfo();
   });
   ipcMain.handle("assistant:set-key", async (_e, id: unknown, key: unknown) => {
-    const r = (await intel?.keys.set(okStr(id, 20), okStr(key, 400))) ?? { ok: false, reason: "Not ready." };
+    const r = await useIntel().keys.set(okStr(id, 20), okStr(key, 400));
     return { ...r, info: await assistantInfo() };
   });
   ipcMain.handle("assistant:remove-key", async (_e, id: unknown) => {
-    intel?.keys.remove(okStr(id, 20));
+    useIntel().keys.remove(okStr(id, 20));
     return assistantInfo();
   });
   ipcMain.handle("assistant:detect", async (_e, id: unknown) => {
-    const p = intel?.providers[okStr(id, 20) as keyof Intel["providers"]];
+    const p = useIntel().providers[okStr(id, 20) as keyof Intel["providers"]];
     if (!p) return { available: false, reason: "Unknown." };
     try {
       return await p.detect();
@@ -2298,13 +2318,12 @@ function registerIntelIpc() {
   });
   // Buttons in the Command Center: your click is the confirmation (source "button").
   ipcMain.handle("assistant:run", async (_e, id: unknown, params: unknown) => {
-    if (!intel) return { status: "refused", reason: "Not ready." };
-    const out = await intel.executor.propose(okStr(id, 40), params, "button");
+    const out = await useIntel().executor.propose(okStr(id, 40), params, "button");
     // The Command Center shows the result itself; the character just reacts.
     if (out.status === "done") setAssistState(out.result.ok ? "success" : "error");
     return out;
   });
-  ipcMain.on("voice:toggle", () => voice?.toggle());
+  ipcMain.on("voice:toggle", () => useVoice().toggle());
   ipcMain.on("window:open", (_e, which: unknown) => {
     ({ settings: openSettings, teach: () => openTeach(), customize: openCustomize, backpack: openBackpack, world: () => openWorld("explore"), journal: () => openWorld("journal"), chat: openChat } as Record<string, () => unknown>)[String(which)]?.();
   });
@@ -2325,7 +2344,7 @@ function registerIntelIpc() {
   ipcMain.handle("memory:list", () => store.getMemories());
   ipcMain.handle("memory:add", (_e, text: unknown, kind: unknown) => {
     if (!store.getSettings().assistant.allow.memory) return { ok: false, text: "Memory is switched off." };
-    return intel?.remember(okStr(text), (["preference", "fact", "note"] as const).find((k) => k === kind) ?? "note");
+    return useIntel().remember(okStr(text), (["preference", "fact", "note"] as const).find((k) => k === kind) ?? "note");
   });
   ipcMain.handle("memory:edit", (_e, id: unknown, text: unknown) => {
     const r = editMemory(store.getMemories(), okStr(id, 64), okStr(text));
@@ -2358,8 +2377,8 @@ function registerIntelIpc() {
   });
 
   // reminders
-  ipcMain.handle("reminders:list", () => intel?.reminders.all() ?? []);
-  ipcMain.handle("reminders:cancel", (_e, id: unknown) => intel?.reminders.cancel(okStr(id, 64) || undefined) ?? 0);
+  ipcMain.handle("reminders:list", () => useIntel().reminders.all());
+  ipcMain.handle("reminders:cancel", (_e, id: unknown) => useIntel().reminders.cancel(okStr(id, 64) || undefined));
 
   // workspaces
   ipcMain.handle("workspaces:list", () => store.getWorkspaces());
@@ -2504,7 +2523,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     registerIpc();
     registerIntelIpc();
-    startIntel();
+    // Nothing of the assistant runs at launch, unless saved reminders need their timer.
+    if (store.getReminders().length) startIntel();
     const firstRun = await ensureCharacter();
     startUsage(firstRun);
     createPet();

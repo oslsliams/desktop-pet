@@ -244,6 +244,14 @@ describe("assistant: three tiers", () => {
     await a.ask("open Calculator");
     expect(ran).toEqual(["open:Calculator"]);
   });
+  it("pet commands stay pet commands (never an app launch)", async () => {
+    const { a, ran } = makeAssistant(null);
+    for (const t of ["run around", "go for a run", "follow me", "take a nap", "do a flip"]) {
+      await a.ask(t);
+      expect(a.log.at(-1)?.brain).toBe("pocket");
+    }
+    expect(ran).toEqual([]);
+  });
   it("chit-chat stays in the pocket brain", async () => {
     const model = new FakeModel([]);
     const { a } = makeAssistant(model);

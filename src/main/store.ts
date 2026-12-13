@@ -114,6 +114,8 @@ interface Schema {
   world: World;
   /** The pet's memory of you, bond score and journal (see shared/bond.ts). */
   bond: unknown;
+  /** Kile 2.0 timers and reminders (persisted so they survive a restart). */
+  reminders?: unknown;
 }
 
 const home = os.homedir();
@@ -275,26 +277,30 @@ interface AssistantData {
   workflowRuns: WorkflowRun[];
   notes: { id: string; text: string; at: string }[];
 }
-const assistantStore = new Store<AssistantData>({
-  name: "kile-assistant",
-  cache: true,
-  defaults: { memories: [], reminders: [], workspaces: [], actions: [], workflowRuns: [], notes: [] },
-});
-const aread = <K extends keyof AssistantData>(k: K): AssistantData[K] => structuredClone(assistantStore.get(k) ?? ([] as never));
+// Opened on first use only: launching the pet never reads your memories.
+let assistantStoreMemo: Store<AssistantData> | null = null;
+const assistantStore = () =>
+  (assistantStoreMemo ??= new Store<AssistantData>({
+    name: "kile-assistant",
+    cache: true,
+    defaults: { memories: [], reminders: [], workspaces: [], actions: [], workflowRuns: [], notes: [] },
+  }));
+const aread = <K extends keyof AssistantData>(k: K): AssistantData[K] => structuredClone(assistantStore().get(k) ?? ([] as never));
 export const getMemories = () => aread("memories");
-export const setMemories = (m: MemoryItem[]) => assistantStore.set("memories", m.slice(0, 300));
-export const getReminders = () => aread("reminders");
-export const setReminders = (r: Reminder[]) => assistantStore.set("reminders", r);
+export const setMemories = (m: MemoryItem[]) => assistantStore().set("memories", m.slice(0, 300));
+// Reminders live in the main save: at launch the app only needs to know whether any are waiting.
+export const getReminders = (): Reminder[] => (Array.isArray(store.get("reminders")) ? structuredClone(store.get("reminders") as Reminder[]) : []);
+export const setReminders = (r: Reminder[]) => store.set("reminders", r);
 export const getWorkspaces = () => aread("workspaces");
-export const setWorkspaces = (w: Workspace[]) => assistantStore.set("workspaces", w.slice(0, 30));
+export const setWorkspaces = (w: Workspace[]) => assistantStore().set("workspaces", w.slice(0, 30));
 export const getActionLog = () => aread("actions");
 export function addActionLog(e: AssistantData["actions"][number]) {
-  assistantStore.set("actions", [e, ...aread("actions")].slice(0, 200));
+  assistantStore().set("actions", [e, ...aread("actions")].slice(0, 200));
 }
-export const clearActionLog = () => assistantStore.set("actions", []);
+export const clearActionLog = () => assistantStore().set("actions", []);
 export const getWorkflowRuns = () => aread("workflowRuns");
 export function addWorkflowRun(r: WorkflowRun) {
-  assistantStore.set("workflowRuns", [r, ...aread("workflowRuns")].slice(0, 100));
+  assistantStore().set("workflowRuns", [r, ...aread("workflowRuns")].slice(0, 100));
 }
 export const getNotes = () => aread("notes");
-export const setNotes = (n: AssistantData["notes"]) => assistantStore.set("notes", n.slice(0, 200));
+export const setNotes = (n: AssistantData["notes"]) => assistantStore().set("notes", n.slice(0, 200));

@@ -131,6 +131,12 @@ export class Assistant {
     // Every message is part of the conversation a model sees later (commands and quick answers too).
     this.turns.push({ role: "user", text: text || "(attached files)" });
     this.trimTurns();
+    // Pet commands ("run around", "follow me", "take a nap") are the character's own: they always win.
+    const petMove = text ? this.d.pocket(text) : null;
+    if (petMove?.effect) {
+      const t = await this.d.onPocket(petMove);
+      return void this.reply(t, "pocket", petMove.anim ?? "wave");
+    }
     // ---- tier 1: commands
     const r = route(text, { ...this.d.routeContext(), attachments: files.length ? files : [...this.attached].slice(-20), now: this.now() });
     if (r?.kind === "explain") return void this.reply(r.text, "command");
@@ -147,7 +153,7 @@ export class Assistant {
     }
 
     // ---- tier 2: pocket brain
-    const quick = text ? this.d.pocket(text) : null;
+    const quick = petMove;
     if (quick) {
       const t = await this.d.onPocket(quick);
       this.reply(t, "pocket", quick.anim ?? (quick.effect ? "wave" : "talk"));
@@ -167,7 +173,9 @@ export class Assistant {
     this.push({ from: "pet", text, brain, error });
     this.turns.push({ role: "assistant", text });
     this.d.say(text, error ? "confused" : anim);
-    this.d.onState(error ? "error" : "success");
+    // Pet moves and quick answers are the character's own reaction: no status badge (and no extra redraws).
+    if (error) this.d.onState("error");
+    else if (brain !== "pocket" && brain !== "shrug") this.d.onState("success");
   }
 
   /** Turn an Executor outcome into a chat message. Wording is the app's, from real results. */

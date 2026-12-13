@@ -149,12 +149,15 @@ export function route(message: string, ctx: RouteContext): Route | null {
   // ---- open / launch / run
   if ((m = /^(?:open|launch|start|run|fire up|bring up|switch to)(?: up)? (.{1,60})$/.exec(text))) {
     let target = m[1].replace(/^(the|my|a) /, "").trim();
+    // "run" alone only starts tricks and workflows: "run around" is a pet command, not an app.
+    const runOnly = /^run /.test(text);
     if (OWN.test(target) || OWN.test(m[1])) return null;
     const wsName = target.replace(/ (workspace|space|setup)$/, "").replace(/^workspace /, "");
     const ws = ctx.workspaces.find((w) => normalise(w) === wsName);
     if (ws && (/workspace|space|setup/.test(target) || !ctx.workflows.some((w) => normalise(w) === target))) return { kind: "action", action: "open_workspace", params: { name: ws } };
     const wf = ctx.workflows.find((w) => normalise(w) === target.replace(/ (trick|workflow|routine)$/, ""));
     if (wf) return { kind: "action", action: "run_workflow", params: { name: wf } };
+    if (runOnly) return null;
     const url = /^(https:\/\/\S+)$/i.exec(message.trim().replace(/^.*?\b(open|launch)\s+/i, ""));
     if (url) return { kind: "action", action: "open_url", params: { url: url[1] } };
     const folder = target.replace(/ folder$/, "");

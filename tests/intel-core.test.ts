@@ -35,6 +35,8 @@ describe("command router (tier 1, no model)", () => {
     expect(r("Study time!")).toMatchObject({ action: "run_workflow" });
     expect(r("open your journal")).toBeNull(); // Kile's own window: the pocket brain has it
     expect(r("open the door")).toBeNull();
+    expect(r("run around")).toBeNull(); // "run" only starts tricks
+    expect(r("start Spotify")).toMatchObject({ action: "open_app", params: { name: "Spotify" } });
   });
   it("sets reminders at a clock time", () => {
     const out = r("remind me at 5pm to call Sam");

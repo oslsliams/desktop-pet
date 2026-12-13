@@ -214,9 +214,9 @@ await step("9. Switching models off drops resource use (helper process gone, not
   const helperOff = off.find((p) => /brain-helper/.test(p.cmd));
   const sum = (l) => l.reduce((n, p) => n + p.rssMB, 0);
   await app.page.js(`window.pet.assistantUpdate({ enabled: true })`);
-  return helperOn && !helperOff && r.last.brain === "shrug"
-    ? `${true}` && true
-    : `helperOn=${!!helperOn} helperOff=${!!helperOff} brain=${r.last.brain} rss on=${sum(on)}MB off=${sum(off)}MB`;
+  const detail = `models on: ${on.length} processes, ${sum(on)} MB (Apple helper ${helperOn?.rssMB ?? 0} MB) · models off: ${off.length} processes, ${sum(off)} MB, helper ${helperOff ? "still running" : "gone"}`;
+  record("   resource numbers", null, detail);
+  return helperOn && !helperOff && r.last.brain === "shrug" ? true : detail;
 });
 
 await step("10. A provider outage is handled (Ollama picked but not running): plain message, no fallback, commands still work", async () => {
