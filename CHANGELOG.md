@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased: Kile 2.0 (branch kile-2.0, not released)
+
+Kile becomes a desktop companion that does things for you, and stays a character first.
+
+- **Desktop commands that work offline:** "how much battery?", "open Calculator", "remind me at 5pm to stretch", "focus for 25 minutes", "open my downloads folder", "what are my reminders?". Reminders and timers now survive a restart.
+- **File tools in chat:** drop files on the chat and say "compress this", "convert these to PDF", "merge them". Kile asks first, originals are never changed, Undo works as before.
+- **Choose the brain:** Apple's on-device model, a local Ollama or LM Studio, or Anthropic / OpenAI with your own key (encrypted with your keychain; cloud asks for your OK each time you switch to it). If your pick is down, Kile says so and keeps doing commands.
+- **Asks before he acts:** a model can only suggest actions. Anything that changes files or saved data shows a "Yes, do it" card written by the app; each yes works once for exactly what it says.
+- **He shows what he's doing:** listening, thinking, needs your OK, done or oops, with his own animations and a small badge.
+- **Push-to-talk** (off by default): on-device speech on Mac, offline dictation on Windows, never recorded, red mic badge while listening.
+- **Memory you control:** only what you ask him to remember; view, edit, export, import or wipe it.
+- **What he notices:** levels 0–3, from nothing to files you share in chat.
+- **Tricks 2.0:** say-it and scheduled tricks, desktop steps (open apps, links, folders, timers, focus), conditions, variables, dry run, run history. Imported tricks stay off until you check them.
+- **Command Center** (⌘⌥J / Ctrl+Alt+J): home, chat, commands, workflows, workspaces, reminders, memory, system, characters, settings.
+- **Developer mode** (optional): read-only git status of one repo you pick, and notes.
+- Everything from 0.14 is unchanged, and existing saves carry over as they are.
+
 ## 0.14.2: Intel Macs
 
 - New **Intel Mac** download (`Desktop-Pet-x.y.z-x64.dmg`). Until now Kile only ran on Apple silicon (M1 and newer), so on Intel Macs it wouldn't open even after "Open Anyway".

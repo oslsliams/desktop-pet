@@ -120,7 +120,17 @@ export class Assistant {
     }
   }
 
+  /** Keep the model's history short, and always starting with one of your messages. */
+  private trimTurns() {
+    let t = this.turns.slice(-MAX_TURNS);
+    while (t.length && t[0].role !== "user") t = t.slice(1);
+    this.turns = t;
+  }
+
   private async answer(text: string, files: string[]): Promise<void> {
+    // Every message is part of the conversation a model sees later (commands and quick answers too).
+    this.turns.push({ role: "user", text: text || "(attached files)" });
+    this.trimTurns();
     // ---- tier 1: commands
     const r = route(text, { ...this.d.routeContext(), attachments: files.length ? files : [...this.attached].slice(-20), now: this.now() });
     if (r?.kind === "explain") return void this.reply(r.text, "command");
@@ -234,8 +244,10 @@ export class Assistant {
       }
       userText = `${text}\n\nAttached:\n${parts.join("\n")}`;
     }
-    this.turns.push({ role: "user", text: userText });
-    this.turns = this.turns.slice(-MAX_TURNS);
+    // The message is already in the history: give the model the version with the files fenced in.
+    const last = this.turns[this.turns.length - 1];
+    if (last?.role === "user") last.text = userText;
+    else this.turns.push({ role: "user", text: userText });
 
     const tools = caps.tools ? modelTools(this.d.platform, this.allowed).map(toolSchema) : [];
     const msg = this.push({ from: "pet", text: "", pending: true, brain: provider.id, warning });
@@ -271,7 +283,8 @@ export class Assistant {
       msg.pending = false;
       msg.error = err.kind !== "cancelled";
       msg.text = err.kind === "cancelled" ? (msg.text ? `${msg.text} (stopped)` : "Stopped.") : `${err.message} I can still do commands and quick answers.`;
-      this.turns.pop();
+      // Drop a half-finished tool exchange so the next request is well-formed; keep your message.
+      while (this.turns.length && this.turns[this.turns.length - 1].role !== "user") this.turns.pop();
       if (msg.error) this.d.say(err.kind === "refused" ? "Not touching that one." : "My brain glitched.", "confused");
       this.d.onState(msg.error ? "error" : "idle");
     } finally {

@@ -700,7 +700,6 @@ const brain = new Brain(
 let intel: Intel | null = null;
 let centerWin: BrowserWindow | null = null;
 let voice: Voice | null = null;
-const voiceStop = () => voice?.shutdown();
 
 function pocketContext(): PocketContext {
   const s = store.getSettings();
@@ -830,7 +829,7 @@ function startIntel() {
         enqueue({ id: trick, files, targetMB, done: resolve });
       }),
     runWorkflow: (name) => runWorkflowByName(name),
-    workflowNames: () => store.getTricks().filter((t) => !t.disabled && t.trigger.type === "command").map((t) => t.name),
+    workflowNames: () => store.getTricks().flatMap((t) => (!t.disabled && t.trigger.type === "command" ? [t.name, ...(t.trigger.phrase ? [t.trigger.phrase] : [])] : [])),
   });
   intel.reminders.start();
   voice = new Voice({
@@ -1952,7 +1951,10 @@ function registerIpc() {
       unlockedHats: unlockedHats(store.getProgress().xp).map((h) => h.id),
       current: store.getSettings(),
     });
-    store.updateSettings(allowed);
+    // The classic "Comment on what I'm doing" switch and the Command Center's awareness level stay in step.
+    const cur = store.getSettings();
+    if (allowed.watchActivity === true && cur.assistant.awareness === 0) store.updateSettings({ ...allowed, assistant: { ...cur.assistant, awareness: 2 } });
+    else store.updateSettings(allowed);
     if ("watchDownloads" in allowed || "watchDesktop" in allowed) restartWatcher();
     applySystemSettings();
     broadcast("settings:changed");

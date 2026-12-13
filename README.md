@@ -66,12 +66,18 @@ The app isn't notarized by Apple yet, so your system asks once:
 - Compress images and videos ("small enough to email", or a size you pick)
 - Merge PDFs, video → MP3, MP3 + image → MP4
 - Tidy Downloads into folders by type
-- **Chat** (double-click, or ⌘⌥K): ask anything. Commands and quick questions are answered instantly; on a Mac with Apple Intelligence, everything else uses Apple's on-device model. Nothing leaves your computer.
+- **Chat** (double-click, or ⌘⌥K): ask anything. Commands and quick questions are answered instantly; on a Mac with Apple Intelligence, everything else uses Apple's on-device model. Nothing leaves your computer unless you choose a cloud model yourself (below).
+- **Desktop commands, no model needed**: "how much battery?", "open Calculator", "remind me at 5pm to stretch", "focus for 25 minutes", "open my downloads folder". Drop files on the chat and say "compress this" or "convert these to PDF". Reminders survive a restart.
+- **Your choice of brain** (Command Center → Settings): Apple's on-device model, a local Ollama or LM Studio you installed, or Anthropic / OpenAI with your own API key. Cloud is off until you add a key and say yes; keys are encrypted with your system keychain. If your pick is down, Kile says so and never switches to another one by himself.
+- **Asks before he acts**: anything that changes files or saved data shows a "Yes, do it" card worded by the app. A model can only suggest; deleting files or running commands isn't something Kile can do at all.
+- **Push-to-talk** (optional, ⌘⌥L): speech becomes text on your Mac and is never recorded; a red mic badge shows exactly when he's listening. No wake word.
+- **Memory you control**: "remember that I like lo-fi while I study". See, edit, export or wipe everything he remembers in Command Center → Memory.
+- **Command Center** (⌘⌥J): home, chat, every command, your tricks, workspaces (open a set of apps, folders and links at once), reminders, memory, system info, characters and settings.
 - **Knows what you're up to**: comments on the site or app in front (YouTube, GitHub, Docs, shopping…). It reads only the site name, keeps nothing, and skips private, banking and health pages. You can turn it off in Settings.
 - **Updates from the app**: right-click → Check for updates.
 - **Anonymous usage stats, only if you say yes**: Kile asks once whether he can send counts like how often he's opened and which features get used. No names, files, websites or IDs. Change it any time in Settings.
 - **Screenshot skills**: "When I take a screenshot, copy it to my clipboard" (or resize, convert, file it away).
-- **Teach a Trick** in plain English: it fills in the steps, you check the preview and save. No AI, no API key.
+- **Teach a Trick** in plain English: it fills in the steps, you check the preview and save. No AI, no API key. Tricks can also start when you say them ("study time") or at a time of day, open apps, links and folders, start timers and focus sessions, work only on some files (bigger than…, name contains…), use your own {variables}, and do a dry run that changes nothing. Imported tricks stay off until you've looked at them.
 - **Feed** it junk files (old screenshots, duplicates, installers): they go to its tummy, not the bin, and you can spit them back out.
 
 Your files are never deleted or overwritten: results get new names, and files only move into folders you allow.
@@ -117,11 +123,11 @@ Without them the Mac build is ad-hoc signed, as before ([scripts/dist-mac.mjs](s
 
 ## Tech
 
-Electron, React and TypeScript. Images with sharp, PDFs with pdf-lib, audio/video with ffmpeg. Everything runs locally; chat uses Apple's on-device model on Macs that have it.
+Electron, React and TypeScript. Images with sharp, PDFs with pdf-lib, audio/video with ffmpeg. Everything runs locally; chat uses Apple's on-device model on Macs that have it, or the model you choose. How the assistant is put together and kept safe: [docs/sentience](docs/sentience/).
 
 ## Privacy
 
-Kile works offline. He only goes online to check for updates and, **only if you say yes**, to send anonymous usage counts (no names, files, websites or IDs). The full details are in the **[privacy policy](PRIVACY.md)**.
+Kile works offline. He only goes online to check for updates, **only if you say yes** to send anonymous usage counts (no names, files, websites or IDs), and **only if you choose a cloud model and add your own key** to send your chat questions to that provider. The full details are in the **[privacy policy](PRIVACY.md)**.
 
 ## Who made this
 

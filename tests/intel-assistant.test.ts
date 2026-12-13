@@ -290,6 +290,18 @@ describe("assistant: three tiers", () => {
     await a.ask("and about bats?");
     expect(a.log.at(-1)?.text).toBe("Back!");
   });
+  it("the model's history always starts with your message, even after commands and quick answers", async () => {
+    const seen: string[][] = [];
+    const model = new FakeModel([() => ({ text: "Sure.", toolCalls: [] })]);
+    const orig = model.chat.bind(model);
+    model.chat = async (req, onText) => (seen.push(req.turns.map((t) => t.role)), orig(req, onText));
+    const { a } = makeAssistant(model);
+    await a.ask("how much battery");
+    await a.ask("hi");
+    await a.ask("tell me about owls");
+    expect(seen[0][0]).toBe("user");
+    expect(seen[0]).toEqual(["user", "assistant", "user", "assistant", "user"]);
+  });
   it("with models switched off, only commands and the pocket brain answer", async () => {
     const model = new FakeModel([]);
     const { a } = makeAssistant(model, { enabled: false });

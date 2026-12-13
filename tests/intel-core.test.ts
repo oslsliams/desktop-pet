@@ -31,6 +31,8 @@ describe("command router (tier 1, no model)", () => {
     expect(r("open https://example.com/x")).toMatchObject({ action: "open_url", params: { url: "https://example.com/x" } });
     expect(r("open homework workspace")).toMatchObject({ action: "open_workspace", params: { name: "Homework" } });
     expect(r("start study time")).toMatchObject({ action: "run_workflow", params: { name: "Study time" } });
+    expect(r("study time")).toMatchObject({ action: "run_workflow", params: { name: "Study time" } });
+    expect(r("Study time!")).toMatchObject({ action: "run_workflow" });
     expect(r("open your journal")).toBeNull(); // Kile's own window: the pocket brain has it
     expect(r("open the door")).toBeNull();
   });

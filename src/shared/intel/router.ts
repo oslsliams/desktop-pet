@@ -112,6 +112,10 @@ export function route(message: string, ctx: RouteContext): Route | null {
   const file = fileCommand(text, ctx.attachments);
   if (file) return file;
 
+  // A trick you start by saying it: "study time" (its name or phrase, said on its own).
+  const said = ctx.workflows.find((w) => normalise(w).replace(/[?!.]+$/, "") === text);
+  if (said) return { kind: "action", action: "run_workflow", params: { name: said } };
+
   // ---- system info: questions only ("how much battery", "what's my cpu"), not "I hate my battery"
   if (/^(how|what|what'?s|whats|which|show|check|tell me|is my|am i|do i have|give me|get)\b|\b(left|remaining|usage|info|status|specs)$/.test(text)) {
     const topic = systemTopic(text);
