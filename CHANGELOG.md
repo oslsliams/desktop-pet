@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the System page said almost all memory was in use. It counted memory macOS keeps for recently used files, which it frees whenever an app needs it. It now shows memory used by apps and the system, as Activity Monitor does, and how much of it is Kile's.
+- The Command Center no longer checks reminders while its window is hidden.
+
 ## 2.0.0: Kile 2.0
 
 Kile becomes a desktop companion that does things for you, and stays a character first.

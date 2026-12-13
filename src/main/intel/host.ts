@@ -17,7 +17,7 @@ import { Assistant, type AssistState } from "./assistant";
 import { Executor, type ActionResult, type Handlers } from "./executor";
 import { SecretStore } from "./keys";
 import { Reminders, describeReminders, type Reminder } from "./reminders";
-import { describeFacts, facts } from "./sysinfo";
+import { describeFacts, facts, ownMemoryMB } from "./sysinfo";
 import { findApp, launch, scanApps, type AppEntry } from "./apps";
 import { AppleProvider } from "./providers/apple";
 import { OllamaProvider } from "./providers/ollama";
@@ -132,7 +132,7 @@ export function createIntel(h: Hooks) {
   }
 
   const handlers: Handlers = {
-    system_info: async (p) => ok(describeFacts(await facts(p.topic))),
+    system_info: async (p) => ok(describeFacts(await facts(p.topic, () => ownMemoryMB(app.getAppMetrics().map((m) => ({ pid: m.pid, workingSetKB: m.memory.workingSetSize, privateKB: m.memory.privateBytes })))))),
     open_app: async (p) => openAppByName(p.name),
     open_url: async (p) => (await shell.openExternal(p.url), ok(`Opened ${new URL(p.url).hostname}.`, false)),
     open_folder: async (p) => openFolder(p.folder),

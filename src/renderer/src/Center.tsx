@@ -338,8 +338,11 @@ function Reminders({ run, say }: { run: (id: ActionId, p: unknown) => Promise<Ou
   const load = useCallback(async () => setList(await api.remindersList()), []);
   useEffect(() => {
     void load();
-    const t = window.setInterval(load, 15_000);
-    return () => window.clearInterval(t);
+    // Only while the window is on screen; catch up the moment it comes back.
+    const t = window.setInterval(() => document.hidden || void load(), 15_000);
+    const onVis = () => document.hidden || void load();
+    document.addEventListener("visibilitychange", onVis);
+    return () => (window.clearInterval(t), document.removeEventListener("visibilitychange", onVis));
   }, [load]);
   const add = async () => {
     const out = text.trim()

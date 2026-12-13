@@ -10,7 +10,8 @@ export interface Battery { percent: number; charging: boolean; plugged: boolean;
 export interface SystemFacts {
   battery?: Battery | null; // null = no battery (desktop)
   cpu?: { model: string; cores: number; loadPercent: number };
-  memory?: { totalGB: number; freeGB: number; usedPercent: number };
+  /** usedGB is what apps and the system really hold (as Activity Monitor counts it), not file cache. */
+  memory?: { totalGB: number; usedGB: number; usedPercent: number; kileMB?: number };
   disk?: { totalGB: number; freeGB: number };
   uptime?: { hours: number };
   os?: { name: string; version: string; arch: string };
@@ -67,6 +68,50 @@ export async function battery(platform = process.platform): Promise<Battery | nu
   return null;
 }
 
+/**
+ * Memory in use from `vm_stat`, counted like Activity Monitor's "Memory Used": app memory
+ * (anonymous minus purgeable) + wired + compressed. Cached files don't count: macOS frees them
+ * the moment an app needs room. Returns bytes, or null if the output isn't recognised. Pure.
+ */
+export function parseVmStat(out: string): number | null {
+  const page = +(/page size of (\d+) bytes/.exec(out)?.[1] ?? 0);
+  const n = (label: string) => {
+    const m = new RegExp(`^${label}:\\s+(\\d+)\\.`, "m").exec(out);
+    return m ? +m[1] : null;
+  };
+  const anon = n("Anonymous pages"), wired = n("Pages wired down"), comp = n("Pages occupied by compressor");
+  if (!page || anon == null || wired == null || comp == null) return null;
+  return (Math.max(0, anon - (n("Pages purgeable") ?? 0)) + wired + comp) * page;
+}
+
+async function memoryUsed(total: number): Promise<number> {
+  if (process.platform === "darwin") {
+    const used = parseVmStat(await run("/usr/bin/vm_stat", []).catch(() => ""));
+    if (used != null && used > 0 && used <= total) return used;
+  }
+  // Windows' freemem is already "available" (cache counts as free); elsewhere it's the best we have.
+  return total - os.freemem();
+}
+
+/** Parses one `footprint -p <pid>` report into MB (what Activity Monitor shows as Memory). Pure. */
+export function parseFootprint(out: string): number | null {
+  const m = /Footprint:\s+([\d.]+)\s*(KB|MB|GB)/.exec(out);
+  if (!m) return null;
+  return +m[1] * (m[2] === "GB" ? 1024 : m[2] === "KB" ? 1 / 1024 : 1);
+}
+
+/**
+ * Kile's own memory across his processes, counted like Activity Monitor (shared system code
+ * isn't counted). Mac: `footprint` per process. Windows: private bytes. Elsewhere: working set.
+ */
+export async function ownMemoryMB(procs: { pid: number; workingSetKB: number; privateKB?: number }[], platform = process.platform): Promise<number> {
+  if (platform === "darwin") {
+    const each = await Promise.all(procs.map((p) => run("/usr/bin/footprint", ["-p", String(p.pid)]).then(parseFootprint, () => null)));
+    if (each.every((x) => x != null)) return (each as number[]).reduce((a, b) => a + b, 0);
+  }
+  return procs.reduce((a, p) => a + (platform === "win32" && p.privateKB ? p.privateKB : p.workingSetKB), 0) / 1024;
+}
+
 /** CPU load over a short window (0–100), from os.cpus() tick counters. */
 export async function cpuLoad(ms = 400): Promise<number> {
   const snap = () => os.cpus().map((c) => ({ idle: c.times.idle, total: Object.values(c.times).reduce((a, b) => a + b, 0) }));
@@ -98,14 +143,17 @@ function osName(platform: string, release: string): { name: string; version: str
   return { name: platform, version: release };
 }
 
-export async function facts(topic: string): Promise<SystemFacts> {
+/** selfMB: Kile's own memory across all his processes (passed in by the app; no electron here). */
+export async function facts(topic: string, selfMB?: () => Promise<number>): Promise<SystemFacts> {
   const all = topic === "all";
   const out: SystemFacts = {};
   if (topic === "battery" || all) out.battery = await battery().catch(() => undefined);
   if (topic === "cpu" || all) out.cpu = { model: os.cpus()[0]?.model?.trim() ?? "unknown", cores: os.cpus().length, loadPercent: await cpuLoad() };
   if (topic === "memory" || all) {
-    const total = os.totalmem(), free = os.freemem();
-    out.memory = { totalGB: total / 1e9, freeGB: free / 1e9, usedPercent: Math.round(100 * (1 - free / total)) };
+    const total = os.totalmem(), used = await memoryUsed(total);
+    out.memory = { totalGB: total / 1e9, usedGB: used / 1e9, usedPercent: Math.round((100 * used) / total) };
+    const mine = await selfMB?.().catch(() => 0);
+    if (mine && mine > 0) out.memory.kileMB = Math.round(mine);
   }
   if (topic === "disk" || all) out.disk = await disk();
   if (topic === "uptime" || all) out.uptime = { hours: os.uptime() / 3600 };
@@ -128,7 +176,10 @@ export function describeFacts(f: SystemFacts): string {
     parts.push(`Battery is at ${b.percent}%${b.charging ? " and charging" : b.plugged ? ", plugged in" : ", on battery"}.${left}`);
   } else if ("battery" in f) parts.push("I couldn't read the battery just now.");
   if (f.cpu) parts.push(`CPU: ${f.cpu.model}, ${f.cpu.cores} cores, ${f.cpu.loadPercent}% busy right now.`);
-  if (f.memory) parts.push(`Memory: ${gb(f.memory.totalGB - f.memory.freeGB)} of ${gb(f.memory.totalGB)} in use (${f.memory.usedPercent}%).`);
+  if (f.memory) {
+    const m = f.memory;
+    parts.push(`Memory: ${gb(m.usedGB)} of ${gb(m.totalGB)} used by apps and the system (${m.usedPercent}%)${m.kileMB ? `, ${m.kileMB} MB of it by me` : ""}.`);
+  }
   if (f.disk) parts.push(`Disk: ${gb(f.disk.freeGB)} free of ${gb(f.disk.totalGB)}.`);
   if (f.uptime) parts.push(`On for ${f.uptime.hours >= 48 ? `${Math.round(f.uptime.hours / 24)} days` : `${f.uptime.hours.toFixed(1)} hours`} since the last restart.`);
   if (f.os) parts.push(`${f.os.name} ${f.os.version} (${f.os.arch}).`);

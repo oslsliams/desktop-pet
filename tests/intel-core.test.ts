@@ -9,7 +9,7 @@ import { nextAt, parseClock, route, type RouteContext } from "../src/shared/inte
 import { Executor, type Handlers } from "../src/main/intel/executor";
 import { SecretStore, plausibleKey, redact, type SafeStorageLike } from "../src/main/intel/keys";
 import { applyAssistantPatch, DEFAULT_ASSISTANT, migrateAssistant } from "../src/shared/intel/settings";
-import { describeFacts, parsePmset, parseWinBattery } from "../src/main/intel/sysinfo";
+import { describeFacts, parseFootprint, parsePmset, parseVmStat, parseWinBattery } from "../src/main/intel/sysinfo";
 import { findApp, parseLsappinfo, type AppEntry } from "../src/main/intel/apps";
 
 const ctx = (over: Partial<RouteContext> = {}): RouteContext => ({ now: new Date(2026, 11, 12, 14, 0), attachments: [], workflows: ["Study time"], workspaces: ["Homework"], devMode: false, ...over });
@@ -311,6 +311,24 @@ describe("system info", () => {
     expect(describeFacts({ battery: null })).toContain("No battery");
     expect(describeFacts({ battery: { percent: 99, charging: false, plugged: true, minutesLeft: 16 } })).toBe("Battery is at 99%, plugged in.");
     expect(describeFacts({ battery: { percent: 40, charging: true, plugged: true, minutesLeft: 16 } })).toBe("Battery is at 40% and charging. About 16 min until full.");
+    expect(describeFacts({ memory: { totalGB: 17.2, usedGB: 10.7, usedPercent: 62, kileMB: 380 } })).toBe("Memory: 10.7 GB of 17.2 GB used by apps and the system (62%), 380 MB of it by me.");
+  });
+  it("counts memory like Activity Monitor: file cache is not 'used'", () => {
+    const vm = [
+      "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+      "Pages free:                                    18005.",
+      "Pages inactive:                               391801.",
+      "Pages wired down:                             135587.",
+      "Pages purgeable:                               20259.",
+      "File-backed pages:                            313014.",
+      "Anonymous pages:                              475581.",
+      "Pages occupied by compressor:                  64195.",
+    ].join("\n");
+    expect(parseVmStat(vm)).toBe((475581 - 20259 + 135587 + 64195) * 16384);
+    expect(parseVmStat("garbage")).toBeNull();
+    expect(parseFootprint("Desktop Pet [19178]: 64-bit    Footprint: 137 MB (16384 bytes per page)")).toBe(137);
+    expect(parseFootprint("windows-helper [19185]: 64-bit    Footprint: 5120 KB (16384 bytes per page)")).toBe(5);
+    expect(parseFootprint("nope")).toBeNull();
   });
 });
 
