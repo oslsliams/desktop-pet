@@ -62,8 +62,90 @@ function fileTypesFrom(s: string): string[] {
   return [...types];
 }
 
+// ---- Tricks 2.0: "when I say study time, open Notes and Calculator, start a 25 minute focus"
+
+const FOLDER_WORDS: Record<string, string> = { downloads: "~/Downloads", desktop: "~/Desktop", documents: "~/Documents", pictures: "~/Pictures", music: "~/Music", movies: "~/Movies" };
+
+function clockFrom(t: string): string | null {
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/i.exec(t.trim());
+  if (!m) return t.trim().toLowerCase() === "noon" ? "12:00" : null;
+  let h = +m[1];
+  const min = m[2] ? +m[2] : 0;
+  const ap = m[3]?.toLowerCase()[0];
+  if (min > 59 || h > 23 || (ap && (h < 1 || h > 12))) return null;
+  if (ap === "p" && h !== 12) h += 12;
+  if (ap === "a" && h === 12) h = 0;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/** "every weekday at 9am", "every day at 18:30", "on mondays and fridays at 8". */
+function scheduleFrom(s: string): { at: string; days?: number[] } | null {
+  const m = /\b(?:every|each|on)\s+([a-z ,]+?)\s+at\s+(noon|\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)/i.exec(s) ?? /\b(daily)\s+at\s+(noon|\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i.exec(s);
+  if (!m) return null;
+  const at = clockFrom(m[2]);
+  if (!at) return null;
+  const when = m[1].toLowerCase();
+  if (/weekday/.test(when)) return { at, days: [1, 2, 3, 4, 5] };
+  if (/weekend/.test(when)) return { at, days: [0, 6] };
+  const named = DAYS.map((d, i) => (new RegExp(`\\b${d}s?\\b`).test(when) ? i : -1)).filter((i) => i >= 0);
+  if (named.length) return { at, days: named };
+  if (/\b(day|daily|morning|evening|night|afternoon)\b/.test(when)) return { at };
+  return null;
+}
+
+function desktopFrom(s: string): Found[] {
+  const out: Found[] = [];
+  let m: RegExpExecArray | null;
+  // open X, Y and Z (apps, a few folders, https links)
+  const openRe = /\b(?:open|launch|start up|fire up)\s+(?:up\s+)?((?:[^.;]|\.(?=\S))+?)(?=,?\s+(?:then|and then|start|set|remind|focus|say|play|and start|and set|and remind)\b|[.;](?:\s|$)|$)/gi;
+  while ((m = openRe.exec(s))) {
+    const parts = m[1].split(/\s*(?:,|\band\b)\s*/i).map((x) => x.trim().replace(/^(the|my)\s+/i, "").replace(/\s+(app|application)$/i, "")).filter(Boolean);
+    parts.forEach((part, k) => {
+      const at = m!.index + k * 0.01;
+      const lower = part.toLowerCase().replace(/\s+folder$/, "");
+      if (/^https:\/\/\S+$/i.test(part)) out.push({ at, step: { action: "open_url", url: part }, label: `open ${part}` });
+      else if (FOLDER_WORDS[lower]) out.push({ at, step: { action: "open_folder", folder: FOLDER_WORDS[lower] }, label: `open your ${lower} folder` });
+      else if (/^[\p{L}0-9][\p{L}0-9 .+&'-]{0,39}$/u.test(part) && !/\b(it|them|that|this|file|files|photo|photos)\b/i.test(part)) out.push({ at, step: { action: "open_app", app: part }, label: `open ${part}` });
+    });
+  }
+  // focus: "start a 25 minute focus", "focus for 25 min"
+  if ((m = /\b(?:start\s+(?:a\s+)?(\d{1,3})[ -]?(?:minute|min)\s+focus|focus(?:\s+session)?\s+for\s+(\d{1,3})\s*(?:minutes?|mins?))/i.exec(s))) {
+    const minutes = Math.min(180, +(m[1] ?? m[2]));
+    out.push({ at: m.index, step: { action: "focus", minutes }, label: `a ${minutes}-minute focus session` });
+  }
+  // timers: "set a 10 minute timer", "remind me in 25 minutes to take a break"
+  if ((m = /\b(?:set|start)\s+(?:a\s+)?(\d{1,4})[ -]?(?:minute|min)\s+timer/i.exec(s))) {
+    out.push({ at: m.index, step: { action: "timer", minutes: Math.min(1440, +m[1]) }, label: `a ${m[1]}-minute timer` });
+  }
+  if ((m = /\bremind me in\s+(\d{1,4})\s*(?:minutes?|mins?|hours?|hrs?|h)\b(?:\s+to\s+([^,.;]+))?/i.exec(s))) {
+    const hours = /h/i.test(m[0].replace(/remind me in\s+\d+\s*/i, "").slice(0, 2));
+    const minutes = Math.min(1440, +m[1] * (hours ? 60 : 1));
+    const label = m[2]?.trim().replace(/\bmy\b/g, "your").slice(0, 80);
+    out.push({ at: m.index, step: { action: "timer", minutes, ...(label ? { label } : {}) }, label: `remind you in ${minutes} min${label ? ` to ${label}` : ""}` });
+  }
+  // say: say "let's go"
+  if ((m = /\bsay\s+["“]([^"”]{1,140})["”]/i.exec(s))) out.push({ at: m.index, step: { action: "say", text: m[1] }, label: `say “${m[1]}”` });
+  return out;
+}
+
 export function parseSentence(input: string): ParseResult {
   const s = input.trim();
+  // "when I say X, …": X is the trigger phrase and isn't parsed for steps.
+  const sayIt = /\bwhen(?:ever)?\s+i\s+say\s+["“']?([^"”',.;]{2,60}?)["”']?\s*(?:,|then\b|:|$)/i.exec(s);
+  const schedule = scheduleFrom(s);
+  if (sayIt || schedule) {
+    const rest = sayIt ? s.slice(0, sayIt.index) + " " + s.slice(sayIt.index + sayIt[0].length) : s;
+    const desk = desktopFrom(rest).sort((a, b) => a.at - b.at);
+    if (desk.length) {
+      const phrase = sayIt?.[1].trim();
+      const trigger: Trick["trigger"] = phrase ? { type: "command", phrase } : { type: "schedule", ...schedule! };
+      const name = phrase ? phrase.charAt(0).toUpperCase() + phrase.slice(1) : nameFor(desk.map((f) => f.step));
+      const when = phrase ? `when you say “${phrase}”` : `every ${schedule!.days ? schedule!.days.map((d) => DAYS[d].slice(0, 3)).join(", ") : "day"} at ${schedule!.at}`;
+      return { trick: { name: name.slice(0, 60), trigger, steps: desk.slice(0, 12).map((f) => f.step) }, understood: [when, ...desk.map((f) => f.label)] };
+    }
+  }
   const found: Found[] = [];
   const add = (at: number, step: Step, label: string) => found.push({ at, step, label });
   let m: RegExpExecArray | null;
@@ -169,6 +251,14 @@ export function parseSentence(input: string): ParseResult {
       ? { type: "screenshot" }
       : { type: "drop", fileTypes: fileTypes.length ? fileTypes : ["png", "jpg"] };
 
+  // Only desktop things ("open Notes and Calculator, start a 25 minute focus"): a trick you start by saying its name.
+  if (!steps.length) {
+    const desk = desktopFrom(s).sort((a, b) => a.at - b.at);
+    if (desk.length) {
+      const deskName = nameFor(desk.map((f) => f.step));
+      return { trick: { name: deskName, trigger: { type: "command" }, steps: desk.slice(0, 12).map((f) => f.step) }, understood: ["when you say its name", ...desk.map((f) => f.label)] };
+    }
+  }
   const name = nameFor(steps.map((f) => f.step));
   const understood = [
     keys ? `when you press ${keys}` : onScreenshot ? "when you take a screenshot" : fileTypes.length ? `when you drop ${describeTypes(fileTypes)}` : "",

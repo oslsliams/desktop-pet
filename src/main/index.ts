@@ -1978,7 +1978,8 @@ function registerIpc() {
   });
   ipcMain.handle("tricks:toggle", (_e, id: string) => {
     const t = store.getTricks().find((x) => x.id === id);
-    if (t) store.updateTrick(id, { disabled: !t.disabled });
+    // Switching on an imported trick is you saying you've looked at it.
+    if (t) store.updateTrick(id, { disabled: !t.disabled, ...(t.disabled ? { imported: false } : {}) });
     registerHotkeys();
     broadcast("settings:changed");
   });

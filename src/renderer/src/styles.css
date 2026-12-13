@@ -466,3 +466,7 @@ body[data-view="chat"] { overflow: hidden; }
 .assist-badge.thinking:not(.still), .assist-badge.processing:not(.still) { animation: assist-bob 1.4s infinite ease-in-out; }
 .assist-badge.still { animation: none !important; }
 @keyframes assist-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+
+/* ---------- Teach: dry run (Tricks 2.0) ---------- */
+.dry-run { margin: 10px 0; padding: 10px 14px; border-radius: var(--r-sm); background: var(--well); box-shadow: var(--well-shadow); }
+.dry-run ol { margin: 6px 0 4px 18px; padding: 0; }

@@ -10,7 +10,7 @@ type Step = z.infer<typeof ZipStep>;
 
 /** Put all files into one .zip. */
 export const zip: Action<Step> = async (items, step, ctx) => {
-  const base = step.name ? applyPattern(step.name, { name: items[0].sourceName, n: 1, now: ctx.now }) : items[0].sourceName;
+  const base = step.name ? applyPattern(step.name, { name: items[0].sourceName, n: 1, now: ctx.now, extra: ctx.vars }) : items[0].sourceName;
   const out = await workPath(ctx, `${base.replace(/\.zip$/i, "")}.zip`);
   const zipfile = new yazl.ZipFile();
   const used = new Set<string>();

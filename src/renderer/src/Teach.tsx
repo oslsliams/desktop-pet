@@ -4,13 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./Icon";
 import { parseSentence, nameFor } from "../../shared/parse";
-import { AUDIO_TYPES, IMAGE_TYPES, VIDEO_TYPES, describeStep, describeTrigger, fileTypesOf, type Step, type Trick } from "../../shared/trick";
+import { AUDIO_TYPES, IMAGE_TYPES, VIDEO_TYPES, describeCondition, describeStep, describeTrigger, fileTypesOf, isFileStep, type Condition, type Step, type Trick } from "../../shared/trick";
 
 const EXAMPLES = [
   "When I take a screenshot, copy it to my clipboard",
   "When I drop photos, make them 1080x1080, save as JPG in ~/Pictures/TikTok",
   "Shrink videos to 8 MB for Discord",
   "When I press Ctrl+Shift+Z, zip the files and name it with today's date",
+  "When I say study time, open Notes and Calculator, start a 25 minute focus and remind me in 25 minutes to take a break",
+  "Every weekday at 9am open Mail and my downloads folder",
 ];
 
 const GROUPS: { label: string; types: string[] }[] = [
@@ -32,7 +34,16 @@ const ACTIONS: { action: Step["action"]; label: string; make: () => Step }[] = [
   { action: "move", label: "Move to folder", make: () => ({ action: "move", folder: "~/Desktop" }) },
   { action: "copy", label: "Copy to folder", make: () => ({ action: "copy", folder: "~/Desktop" }) },
   { action: "clipboard", label: "Copy to clipboard", make: () => ({ action: "clipboard" }) },
+  // Tricks 2.0: desktop steps (no files needed)
+  { action: "open_app", label: "Open an app", make: () => ({ action: "open_app", app: "Notes" }) },
+  { action: "open_url", label: "Open a link", make: () => ({ action: "open_url", url: "https://" }) },
+  { action: "open_folder", label: "Open a folder", make: () => ({ action: "open_folder", folder: "~/Downloads" }) },
+  { action: "timer", label: "Start a timer", make: () => ({ action: "timer", minutes: 25 }) },
+  { action: "focus", label: "Start a focus session", make: () => ({ action: "focus", minutes: 25 }) },
+  { action: "say", label: "Say something", make: () => ({ action: "say", text: "Let's go!" }) },
 ];
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+interface Plan { trigger: string; files: { kept: string[]; skipped: string[] }; steps: string[]; warnings: string[] }
 
 /** Ready-made skills: one click fills the builder (research: templates beat blank pages). */
 const TEMPLATES: { label: string; trick: Trick }[] = [
@@ -41,6 +52,9 @@ const TEMPLATES: { label: string; trick: Trick }[] = [
   { label: "📸 Screenshots into a folder", trick: { name: "File screenshots", trigger: { type: "screenshot" }, steps: [{ action: "move", folder: "~/Pictures/Screenshots" }] } },
   { label: "📧 Make it emailable", trick: { name: "Emailable", trigger: { type: "drop", fileTypes: [...IMAGE_TYPES, ...VIDEO_TYPES] }, steps: [{ action: "compress", targetMB: 20 }] } },
   { label: "🎵 Video → MP3", trick: { name: "Get MP3", trigger: { type: "drop", fileTypes: [...VIDEO_TYPES] }, steps: [{ action: "extract_audio" }] } },
+  { label: "📚 Study time (say it)", trick: { name: "Study time", trigger: { type: "command", phrase: "study time" }, steps: [{ action: "open_app", app: "Notes" }, { action: "focus", minutes: 25 }, { action: "timer", minutes: 25, label: "take a break" }] } },
+  { label: "🌅 Weekday morning setup", trick: { name: "Morning setup", trigger: { type: "schedule", at: "09:00", days: [1, 2, 3, 4, 5] }, steps: [{ action: "open_app", app: "Mail" }, { action: "open_folder", folder: "~/Downloads" }] } },
+  { label: "🗂 Only big videos → email size", trick: { name: "Big videos to email size", trigger: { type: "drop", fileTypes: [...VIDEO_TYPES] }, conditions: [{ if: "larger_than", mb: 20 }], steps: [{ action: "compress", targetMB: 20 }] } },
 ];
 
 type Check = { ok: true; warnings: { folder?: string; text: string }[] } | { ok: false; reason: string };
@@ -54,6 +68,9 @@ export function Teach() {
   const [nameTouched, setNameTouched] = useState(false);
   const [trigger, setTrigger] = useState<Trick["trigger"]>({ type: "drop", fileTypes: [...IMAGE_TYPES] });
   const [steps, setSteps] = useState<Step[]>([]);
+  const [conditions, setConditions] = useState<Condition[]>([]);
+  const [vars, setVars] = useState<[string, string][]>([]);
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -66,17 +83,27 @@ export function Teach() {
       setNameTouched(true);
       setTrigger(t.trigger);
       setSteps(t.steps);
+      setConditions(t.conditions ?? []);
+      setVars(Object.entries(t.variables ?? {}));
     });
   }, []);
 
+  const hasFiles = steps.some(isFileStep);
   const trick: Trick = useMemo(
-    () => ({ name: (nameTouched ? name : nameFor(steps)) || "My trick", trigger, steps }),
-    [name, nameTouched, trigger, steps],
+    () => ({
+      name: (nameTouched ? name : nameFor(steps)) || "My trick",
+      trigger,
+      steps,
+      ...(conditions.length && hasFiles ? { conditions } : {}),
+      ...(vars.length ? { variables: Object.fromEntries(vars.filter(([k]) => k)) } : {}),
+    }),
+    [name, nameTouched, trigger, steps, conditions, vars, hasFiles],
   );
 
   // Re-check the trick (validation + folder warnings) whenever it changes.
   useEffect(() => {
     setSaved(false);
+    setPlan(null);
     if (!steps.length) return setCheck(null);
     const id = setTimeout(async () => setCheck(await api.checkTrick(trick, editingId)), 200);
     return () => clearTimeout(id);
@@ -104,7 +131,16 @@ export function Teach() {
     setUnderstood(r.understood);
     setTrigger(r.trick.trigger);
     setSteps(r.trick.steps);
-    setNameTouched(false);
+    setConditions([]);
+    // "When I say study time" names the trick after the phrase.
+    if (r.trick.trigger.type === "command" && r.trick.trigger.phrase) {
+      setName(r.trick.name);
+      setNameTouched(true);
+    } else setNameTouched(false);
+  };
+  const dry = async (pick: boolean) => {
+    const r = await api.dryRunTrick(trick, pick);
+    if (r?.ok) setPlan(r.plan);
   };
 
   const setStep = (i: number, s: Step) => setSteps(steps.map((x, j) => (j === i ? s : x)));
@@ -118,6 +154,8 @@ export function Teach() {
     setNameTouched(true);
     setTrigger(t.trigger);
     setSteps(t.steps);
+    setConditions(t.conditions ?? []);
+    setVars(Object.entries(t.variables ?? {}));
     setUnderstood(null);
   };
   const types = fileTypesOf(trigger) ?? [];
@@ -198,7 +236,45 @@ export function Teach() {
             <button className={trigger.type === "screenshot" ? "on" : ""} onClick={() => setTrigger({ type: "screenshot" })}>
               I take a screenshot
             </button>
+            <button className={trigger.type === "command" ? "on" : ""} onClick={() => setTrigger({ type: "command" })}>
+              I say it
+            </button>
+            <button className={trigger.type === "schedule" ? "on" : ""} onClick={() => setTrigger({ type: "schedule", at: "09:00" })}>
+              At a time
+            </button>
           </div>
+          {trigger.type === "command" && (
+            <>
+              <input value={trigger.phrase ?? ""} maxLength={60} placeholder={`say “${trick.name}”`} onChange={(e) => setTrigger({ type: "command", ...(e.target.value.trim() ? { phrase: e.target.value } : {}) })} aria-label="Phrase to say" />
+              <p className="muted small">Type or say it in chat (or push-to-talk). Tricks you say can only use desktop steps, since there are no files.</p>
+            </>
+          )}
+          {trigger.type === "schedule" && (
+            <div className="row">
+              <input type="time" value={trigger.at} onChange={(e) => e.target.value && setTrigger({ ...trigger, at: e.target.value })} aria-label="Time" />
+              <div className="chips" role="group" aria-label="Days">
+                {DAY_LETTERS.map((d, i) => {
+                  const on = !trigger.days || trigger.days.includes(i);
+                  return (
+                    <button
+                      key={i}
+                      className={`chip ${on ? "on" : ""}`}
+                      aria-pressed={on}
+                      aria-label={["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i]}
+                      onClick={() => {
+                        const cur = trigger.days ?? [0, 1, 2, 3, 4, 5, 6];
+                        const next = on ? cur.filter((x) => x !== i) : [...cur, i].sort();
+                        if (next.length) setTrigger({ ...trigger, days: next.length === 7 ? undefined : next });
+                      }}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="muted small">Runs once a day at that time while I'm running. Desktop steps only.</p>
+            </div>
+          )}
           {trigger.type === "screenshot" && <p className="muted small">I'll notice each new screenshot you take (⌘⇧3, ⌘⇧4, ⌘⇧5, or Win+PrtSc) and run this on it.</p>}
           {trigger.type === "hotkey" && (
             <input
@@ -208,7 +284,7 @@ export function Teach() {
               aria-label="Shortcut keys"
             />
           )}
-          <div className="chips" hidden={trigger.type === "screenshot"}>
+          <div className="chips" hidden={trigger.type === "screenshot" || trigger.type === "command" || trigger.type === "schedule"}>
             {GROUPS.map((g) => (
               <button key={g.label} className={`chip ${g.types.every((t) => types.includes(t)) ? "on" : ""}`} onClick={() => toggleGroup(g.types)}>
                 {g.label}
@@ -236,7 +312,7 @@ export function Teach() {
             value=""
             onChange={(e) => {
               const a = ACTIONS.find((x) => x.action === e.target.value);
-              if (a && steps.length < 10) setSteps([...steps, a.make()]);
+              if (a && steps.length < 12) setSteps([...steps, a.make()]);
             }}
             aria-label="Add a step"
           >
@@ -248,18 +324,80 @@ export function Teach() {
             ))}
           </select>
         </div>
+
+        {hasFiles && (
+          <div className="field">
+            <span>Only some files? (optional)</span>
+            {conditions.map((c, i) => (
+              <div className="step-edit" key={i}>
+                <ConditionEditor c={c} onChange={(n) => setConditions(conditions.map((x, j) => (j === i ? n : x)))} />
+                <button className="secondary small" onClick={() => setConditions(conditions.filter((_, j) => j !== i))} aria-label="Remove condition"><Icon name="close" size={14} /></button>
+              </div>
+            ))}
+            {conditions.length < 5 && (
+              <select
+                value=""
+                aria-label="Add a condition"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  const c: Condition | null = v === "larger_than" ? { if: "larger_than", mb: 20 } : v === "smaller_than" ? { if: "smaller_than", mb: 5 } : v === "name_contains" ? { if: "name_contains", text: "Screenshot" } : v === "type_is" ? { if: "type_is", types: ["png"] } : null;
+                  if (c) setConditions([...conditions, c]);
+                }}
+              >
+                <option value="">+ Add a condition…</option>
+                <option value="larger_than">Bigger than … MB</option>
+                <option value="smaller_than">Smaller than … MB</option>
+                <option value="name_contains">Name contains …</option>
+                <option value="type_is">File type is …</option>
+              </select>
+            )}
+          </div>
+        )}
+
+        <div className="field">
+          <span>Variables (optional)</span>
+          <p className="muted small">Use them as {"{word}"} in names, folders and things he says. Example: project = Biology, then move to ~/Documents/{"{project}"}.</p>
+          {vars.map(([k, v], i) => (
+            <div className="step-edit" key={i}>
+              <input value={k} maxLength={20} placeholder="name" aria-label="Variable name" onChange={(e) => setVars(vars.map((x, j) => (j === i ? [e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""), x[1]] : x)))} />
+              =
+              <input value={v} maxLength={60} placeholder="value" aria-label="Variable value" onChange={(e) => setVars(vars.map((x, j) => (j === i ? [x[0], e.target.value] : x)))} />
+              <button className="secondary small" onClick={() => setVars(vars.filter((_, j) => j !== i))} aria-label="Remove variable"><Icon name="close" size={14} /></button>
+            </div>
+          ))}
+          {vars.length < 10 && (
+            <button className="secondary small" onClick={() => setVars([...vars, ["", ""]])}>
+              + Add a variable
+            </button>
+          )}
+        </div>
       </section>
 
       {steps.length > 0 && (
         <div className="card">
           <h2>{trick.name}</h2>
           <p className="muted">{describeTrigger(trick.trigger)}:</p>
+          {trick.conditions && <p className="muted small">{trick.conditions.map(describeCondition).join("; ")}</p>}
           <ol className="steps">
             {steps.map((s, i) => (
               <li key={i}>{describeStep(s)}</li>
             ))}
           </ol>
-          <p className="muted small">Your original files are never deleted or overwritten. New files get new names.</p>
+          <p className="muted small">{hasFiles ? "Your original files are never deleted or overwritten. New files get new names." : "Desktop steps run through the same checks as chat commands."}</p>
+          {plan && (
+            <div className="dry-run" role="status">
+              <strong>Dry run (nothing was changed)</strong>
+              {(plan.files.kept.length > 0 || plan.files.skipped.length > 0) && (
+                <p className="muted small">
+                  Would work on: {plan.files.kept.join(", ") || "none"}
+                  {plan.files.skipped.length > 0 && ` · would skip: ${plan.files.skipped.join(", ")}`}
+                </p>
+              )}
+              <ol>{plan.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
+              {plan.warnings.map((w, i) => <div key={i} className="warning"><span><Icon name="bell" size={18} /> {w}</span></div>)}
+              {plan.warnings.length === 0 && <p className="muted small">No problems found.</p>}
+            </div>
+          )}
           {check && !check.ok && <div className="warning"><span><Icon name="bell" size={18} /> {check.reason}</span></div>}
           {check?.ok &&
             check.warnings.map((w, i) => (
@@ -280,8 +418,11 @@ export function Teach() {
                 <button disabled={!check?.ok} onClick={save} title="⌘S / Ctrl+S">
                   {editingId ? "Save changes" : "Save trick"}
                 </button>
-                <button className="secondary" disabled={!check?.ok} onClick={() => api.testTrick(trick)} title="Pick some files and run it once, without saving">
-                  Try it on files…
+                <button className="secondary" disabled={!check?.ok} onClick={() => dry(hasFiles)} title="See exactly what would happen, without changing anything">
+                  Dry run{hasFiles ? " on files…" : ""}
+                </button>
+                <button className="secondary" disabled={!check?.ok} onClick={() => api.testTrick(trick)} title={hasFiles ? "Pick some files and run it once, without saving" : "Run it once now, without saving"}>
+                  {hasFiles ? "Try it on files…" : "Run it now"}
                 </button>
               </>
             )}
@@ -352,6 +493,51 @@ function StepEditor({ step, onChange }: { step: Step; onChange: (s: Step) => voi
           <input value={step.folder} onChange={(e) => onChange({ ...step, folder: e.target.value })} aria-label="Folder" />
         </div>
       );
+    case "open_app":
+      return (
+        <div className="step-edit">
+          <strong>Open the app</strong>
+          <input value={step.app} maxLength={60} onChange={(e) => onChange({ ...step, app: e.target.value })} aria-label="App name" />
+        </div>
+      );
+    case "open_url":
+      return (
+        <div className="step-edit">
+          <strong>Open the link</strong>
+          <input value={step.url} maxLength={2000} placeholder="https://…" onChange={(e) => onChange({ ...step, url: e.target.value })} aria-label="Link" />
+        </div>
+      );
+    case "open_folder":
+      return (
+        <div className="step-edit">
+          <strong>Open the folder</strong>
+          <input value={step.folder} onChange={(e) => onChange({ ...step, folder: e.target.value })} aria-label="Folder" />
+        </div>
+      );
+    case "timer":
+      return (
+        <div className="step-edit">
+          <strong>Timer</strong>
+          <input type="number" min={1} max={1440} value={step.minutes} onChange={(e) => onChange({ ...step, minutes: Math.max(1, Math.round(Number(e.target.value) || 1)) })} aria-label="Minutes" />
+          min, then say
+          <input value={step.label ?? ""} maxLength={80} placeholder="time's up" onChange={(e) => onChange({ ...step, label: e.target.value || undefined })} aria-label="Reminder text" />
+        </div>
+      );
+    case "focus":
+      return (
+        <div className="step-edit">
+          <strong>Focus for</strong>
+          <input type="number" min={1} max={180} value={step.minutes} onChange={(e) => onChange({ ...step, minutes: Math.max(1, Math.round(Number(e.target.value) || 1)) })} aria-label="Minutes" />
+          min
+        </div>
+      );
+    case "say":
+      return (
+        <div className="step-edit">
+          <strong>Say</strong>
+          <input value={step.text} maxLength={140} onChange={(e) => onChange({ ...step, text: e.target.value })} aria-label="What he says" />
+        </div>
+      );
     default:
       return (
         <div className="step-edit">
@@ -359,4 +545,27 @@ function StepEditor({ step, onChange }: { step: Step; onChange: (s: Step) => voi
         </div>
       );
   }
+}
+
+function ConditionEditor({ c, onChange }: { c: Condition; onChange: (c: Condition) => void }) {
+  if (c.if === "larger_than" || c.if === "smaller_than")
+    return (
+      <>
+        <strong>{c.if === "larger_than" ? "Only files bigger than" : "Only files smaller than"}</strong>
+        <input type="number" min={0} step={0.1} value={c.mb} onChange={(e) => onChange({ ...c, mb: Math.max(0, Number(e.target.value) || 0) })} aria-label="Megabytes" /> MB
+      </>
+    );
+  if (c.if === "name_contains")
+    return (
+      <>
+        <strong>Only files whose name contains</strong>
+        <input value={c.text} maxLength={60} onChange={(e) => onChange({ ...c, text: e.target.value })} aria-label="Text in the name" />
+      </>
+    );
+  return (
+    <>
+      <strong>Only file types</strong>
+      <input value={c.types.join(", ")} onChange={(e) => onChange({ ...c, types: e.target.value.toLowerCase().split(/[\s,]+/).filter(Boolean).slice(0, 20) })} aria-label="File types" />
+    </>
+  );
 }

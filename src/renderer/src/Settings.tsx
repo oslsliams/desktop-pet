@@ -229,6 +229,7 @@ export function Settings() {
             <li key={t.id} className={`trick-row ${t.disabled ? "disabled" : ""}`}>
               <div>
                 <strong>{t.name}</strong>
+                {t.imported && <div className="warning small"><span>Imported from a file: read every step, then turn it on if it looks right.</span></div>}
                 <div className="muted small">
                   {describeTrigger(t.trigger)}: {t.steps.map(describeStep).join(" → ")}
                 </div>
