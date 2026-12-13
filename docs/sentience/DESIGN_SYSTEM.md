@@ -37,12 +37,12 @@ results get new names."), **Yes, do it** (mint, autofocused) and **No**. After a
 
 ## Command Center
 
-Left rail (keyboard: ↑/↓ or 1–0 to switch, every item a real `button`), content on the right:
+Left rail (keyboard: 1–9 and 0 switch sections, Tab moves through everything; every item is a real `button`), content on the right:
 Home · Chat · Commands · Workflows · Workspaces · Reminders · Memory · System · Characters · Settings.
 
 - **Home:** what Kile can do now (brain, awareness level, voice), next reminder, recent actions.
 - **Commands:** every registered action with its risk class and whether it's allowed; examples you can click to send to chat.
-- **Workflows:** taught tricks with trigger, steps, on/off, dry run, run history.
+- **Workflows:** taught tricks with trigger, steps, run now, edit, on/off and run history (the dry run lives in Teach a Trick).
 - **Workspaces:** named sets of apps/folders/links; open, edit, delete; "use my open apps" (Mac).
 - **Reminders:** upcoming list with cancel.
 - **Memory:** every memory, editable inline, delete, export, import, forget all.
@@ -54,9 +54,9 @@ No dead buttons: anything unavailable on this OS or not set up is hidden or expl
 
 ## Accessibility
 
-- Reduced motion: the OS setting or Settings → reduce motion stills badges and the mic pulse.
+- Reduced motion: the OS setting or Settings → reduce motion stills the pet's badge; the chat mic pulse follows the OS setting.
 - Keyboard: chat input autofocus, Enter to send, Esc stops an answer (or closes), confirmation
-  "Yes" autofocused, Command Center fully tab-navigable with visible `:focus-visible` rings.
+  "Yes" autofocused, Command Center tab-navigable with visible `:focus-visible` rings, number keys switch sections.
 - Screen readers: chat log is `role="log" aria-live="polite"`, mic button has `aria-pressed`, badge has
   `role="status"` with a text label.
 - Colour is never the only signal (badges have icons and labels).

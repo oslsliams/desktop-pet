@@ -31,7 +31,8 @@ Tricks 2.0: src/shared/trick.ts (schema) + src/main/tricks/runner.ts (same engin
 | Deterministic router before any model | "how much battery" must be instant, offline and correct; models can't know it |
 | Executor is the only place actions run | One choke point for validation, permissions, confirmation, timeout, audit |
 | Confirmation tokens HMAC-bound, single-use, 2-min TTL | Stops parameter swapping and replay, including from a compromised renderer |
-| electron-store, separate `kile-assistant.json` | Benchmarked (RESEARCH.md §4); exportable/wipeable on its own; no native deps |
+| electron-store, separate `kile-assistant.json`, opened on first use | Benchmarked (RESEARCH.md §4); exportable/wipeable on its own; no native deps; launching never reads memories. Reminders sit in the main save because launch must know whether a timer is needed |
+| Assistant, providers, voice and Command Center created on first use | Performance: launch does nothing new unless reminders are waiting (see PROGRESS.md performance report) |
 | Keys in `secrets.json` via async `safeStorage` | Sync API deprecated in Electron 45; never in the main save or backups |
 | `fetch` providers instead of SDKs | No package manager available; one file per provider, easy to swap |
 | Tricks 2.0 extends `TrickSchema`, not a second engine | Directive; existing tricks stay valid byte-for-byte |

@@ -27,8 +27,9 @@ Update checks, browser-tab reading and the stats prompt are off so they don't ad
 |---|---|---|---|---|---|
 | 0.14.2 baseline (walking on) | 2026-12-12 | macOS 26.6, Apple silicon | **6.36 %** | **377 MB** | 3 |
 
-One 60-second sample; the pet walks on his own, so runs vary. Later comparisons use the same script
-and settings (see PROGRESS.md).
+One 60-second sample; the pet walks on his own, so runs vary. The script was later extended with
+startup time and a parkour mode, and 0.14.2 was re-measured side by side with 2.0: see the
+performance report in PROGRESS.md.
 
 ## 3. Platform and API facts used
 
