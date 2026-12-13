@@ -33,6 +33,12 @@ export interface Ctx {
   toClipboard?: (file: string) => Promise<void>;
   /** Set by the clipboard step. */
   copied?: string;
+  /** Tricks 2.0: runs a desktop step (open app, timer…) through the app's Executor. */
+  desktop?: (step: import("../../shared/trick").DesktopStep) => Promise<{ ok: boolean; text: string }>;
+  /** What the desktop steps reported, in order. */
+  said?: string[];
+  /** Tricks 2.0: the trick's variables, for {placeholders}. */
+  vars?: Record<string, string>;
 }
 
 export type Action<S> = (items: Item[], step: S, ctx: Ctx) => Promise<Item[]>;

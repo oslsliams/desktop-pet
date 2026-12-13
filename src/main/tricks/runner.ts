@@ -3,7 +3,8 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Trick } from "../../shared/trick";
+import { isFileStep, type DesktopStep, type Trick } from "../../shared/trick";
+import { passes, withVars } from "../../shared/intel/workflow";
 import { actions } from "../actions";
 import type { Ctx, Item } from "../actions/types";
 import { safeCopy, TrickError, withSuffix } from "../safety";
@@ -16,6 +17,8 @@ export interface RunOptions {
   signal?: AbortSignal;
   onProgress?: (step: number, total: number, what: string) => void;
   toClipboard?: (file: string) => Promise<void>;
+  /** Tricks 2.0 desktop steps go through the app's Executor. */
+  desktop?: (step: DesktopStep) => Promise<{ ok: boolean; text: string }>;
 }
 
 export interface RunResult {
@@ -28,6 +31,10 @@ export interface RunResult {
   outputBytes: number;
   /** The file put on the clipboard, if a clipboard step ran. */
   copied?: string;
+  /** Files the trick's conditions left out. */
+  skipped: string[];
+  /** What desktop steps reported. */
+  said: string[];
 }
 
 const sizeOf = (p: string) => {
@@ -81,7 +88,16 @@ export async function runTrick(trick: Trick, files: string[], opts: RunOptions):
     moved: [],
     signal: opts.signal,
     toClipboard: opts.toClipboard,
+    desktop: opts.desktop,
+    vars: trick.variables,
   };
+  // Conditions pick which files this run works on (the others are left alone and reported).
+  const skipped = trick.conditions?.length ? files.filter((f) => !passes({ path: f, size: sizeOf(f) }, trick.conditions)) : [];
+  files = files.filter((f) => !skipped.includes(f));
+  if (trick.steps.some(isFileStep) && !files.length) {
+    await fsp.rm(workDir, { recursive: true, force: true });
+    throw new TrickError(skipped.length ? "None of those files match this trick's conditions, so I left them alone." : "This trick needs some files.");
+  }
   const inputBytes = files.reduce((n, f) => n + sizeOf(f), 0);
   try {
     let items: Item[] = files.map((f) => ({
@@ -90,8 +106,9 @@ export async function runTrick(trick: Trick, files: string[], opts: RunOptions):
       sourceName: path.basename(f, path.extname(f)),
       sourceDir: path.dirname(path.resolve(f)),
     }));
-    for (const [i, step] of trick.steps.entries()) {
+    for (const [i, raw] of trick.steps.entries()) {
       if (opts.signal?.aborted) throw new TrickError("Cancelled.");
+      const step = withVars(raw, trick.variables);
       opts.onProgress?.(i + 1, trick.steps.length, step.action);
       const run = actions[step.action] as (i: Item[], s: typeof step, c: Ctx) => Promise<Item[]>;
       items = await run(items, step, ctx);
@@ -111,7 +128,7 @@ export async function runTrick(trick: Trick, files: string[], opts: RunOptions):
       ctx.created.push(dest);
     }
     const outputBytes = ctx.created.reduce((n, f) => n + sizeOf(f), 0);
-    return { outputs, created: ctx.created, moved: ctx.moved, inputBytes, outputBytes, copied: ctx.copied };
+    return { outputs, created: ctx.created, moved: ctx.moved, inputBytes, outputBytes, copied: ctx.copied, skipped, said: ctx.said ?? [] };
   } finally {
     await fsp.rm(workDir, { recursive: true, force: true });
   }

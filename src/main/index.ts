@@ -31,12 +31,20 @@ import { CONVERSATIONS, Memory, TalkContext, answer, bondLevel, BOND_LEVELS, fav
 import { randomUUID } from "node:crypto";
 import { Brain } from "./brain";
 import { screenshotFolder, watchScreenshots } from "./screenshots";
-import { brainInstructions, pocketReply, shrug, type PocketContext } from "../shared/pocket";
+import { brainInstructions, pocketReply, shrug, type PocketContext, type PocketReply } from "../shared/pocket";
+import { createIntel, type Intel } from "./intel/host";
+import type { AssistState } from "./intel/assistant";
+import type { ActionResult } from "./intel/executor";
 import { safeMove } from "./safety";
 import { ANIMS, STARTER_AVATAR, sanitizeAvatar } from "../shared/avatar";
 import * as store from "./store";
 import { sanitizeSettingsPatch } from "./settings-sanitize";
-import { SavedTrick, Trick, TrickSchema, extOf, sameType, trickMatches } from "../shared/trick";
+import { SavedTrick, Trick, TrickSchema, extOf, fileTypesOf, isFileStep, sameType, trickMatches, type DesktopStep } from "../shared/trick";
+import { dryRun, scheduleDue } from "../shared/intel/workflow";
+import { applyAssistantPatch } from "../shared/intel/settings";
+import { editMemory, exportMemories, importMemories, removeMemory } from "../shared/intel/memory";
+import { ACTIONS } from "../shared/intel/actions";
+import { runningApps } from "./intel/apps";
 import {
   ACHIEVEMENTS, HATS, ITEMS, XP, bumpStreak, dayKey, levelFor, levelProgress, rollItem, unlockedHats,
 } from "../shared/progress";
@@ -400,8 +408,15 @@ function frontAppName(): string {
 // Developer aid: `--fake-tab="https://youtube.com/watch|Some title"` pretends the front tab.
 const fakeTab = process.argv.find((a) => a.startsWith("--fake-tab="))?.slice(11);
 
+/** How much he may notice: 0 nothing, 1 the front app, 2 + website category, 3 + what you share in chat. */
+function awarenessLevel(): number {
+  const s = store.getSettings();
+  return s.watchActivity ? s.assistant.awareness : 0;
+}
+
 async function senseActivity(): Promise<Activity | null> {
-  if (!store.getSettings().watchActivity) return (activity = null);
+  const level = awarenessLevel();
+  if (level === 0) return (activity = null);
   if (activity && Date.now() - activity.at < 15_000) return activity.a;
   let a: Activity | null = null;
   if (fakeTab) {
@@ -410,11 +425,12 @@ async function senseActivity(): Promise<Activity | null> {
   } else if (process.platform === "win32") {
     const fg = await winForeground();
     winFront = fg?.app ?? "";
-    a = fg ? (isBrowserApp(fg.app) ? classifyTab({ title: fg.title }) : classifyApp(fg.app)) : null;
+    a = fg ? (isBrowserApp(fg.app) ? (level >= 2 ? classifyTab({ title: fg.title }) : { kind: "browsing", tags: [] }) : classifyApp(fg.app)) : null;
   } else {
     const app = play?.frontApp() ?? "";
     if (isBrowserApp(app)) {
-      const tab = await macTab(app);
+      // Level 1: just "a browser". Only level 2+ reads the front tab (and macOS asks you first).
+      const tab = level >= 2 ? await macTab(app) : null;
       a = tab ? classifyTab(tab) : { kind: "browsing", tags: [] };
     } else a = classifyApp(app);
   }
@@ -429,7 +445,7 @@ async function senseActivity(): Promise<Activity | null> {
  * and then, plus a nudge when you've been at one thing a long time.
  */
 async function activityTick() {
-  if (screenOff || userAway || !pet?.isVisible() || !store.getSettings().watchActivity) return;
+  if (screenOff || userAway || !pet?.isVisible() || awarenessLevel() === 0) return;
   if (powerMonitor.getSystemIdleTime() > 90) return;
   const a = await senseActivity();
   if (!a || a.kind === "private" || a.kind === "browsing" || a.kind === "meeting") return void (pendingKey = "");
@@ -672,17 +688,18 @@ function applyEffect(effect: string) {
   }
 }
 
-// ---- chat: type to the pet. Commands and simple questions are answered instantly by the
-// pocket brain; everything else goes to the big brain (Apple's on-device model) when this Mac
-// has one. The helper only runs while you're chatting and quits itself a few minutes later.
+// ---- chat: type (or talk) to the pet. Kile 2.0 answers in three tiers (src/main/intel/assistant.ts):
+// desktop commands, the pocket brain, then only the model you picked in Settings → Assistant.
+// The Apple helper only runs while you're chatting and quits itself a few minutes later.
 
-interface ChatMsg { id: string; from: "you" | "pet"; text: string; pending?: boolean; brain?: "pocket" | "big" | "shrug"; error?: boolean }
 let chatWin: BrowserWindow | null = null;
-let chatLog: ChatMsg[] = [];
-let chatBusy = false;
 const brain = new Brain(
   process.platform !== "darwin" ? null : app.isPackaged ? path.join(process.resourcesPath, "native", "brain-helper") : path.join(app.getAppPath(), "native", "bin", "brain-helper"),
 );
+let intel: Intel | null = null;
+let centerWin: BrowserWindow | null = null;
+let voice: { state(): string } | null = null;
+let voiceStop: (() => void) | null = null;
 
 function pocketContext(): PocketContext {
   const s = store.getSettings();
@@ -694,8 +711,15 @@ function pocketContext(): PocketContext {
   };
 }
 
+function chatState() {
+  const a = intel?.assistant;
+  const s = store.getSettings().assistant;
+  return { log: a?.log ?? [], busy: !!a?.busy, brain: s.enabled ? s.brain : "none", appleStatus: brain.status, voice: voice?.state() ?? "off", awareness: s.awareness };
+}
+
 function chatPush() {
-  if (chatWin && !chatWin.isDestroyed()) chatWin.webContents.send("chat:update", { log: chatLog, busy: chatBusy, brain: brain.status });
+  if (chatWin && !chatWin.isDestroyed()) chatWin.webContents.send("chat:update", chatState());
+  centerWin?.webContents.send("chat:update", chatState());
 }
 
 function openChat() {
@@ -722,7 +746,9 @@ function openChat() {
   rendererUrl(chatWin, "chat");
   chatWin.on("closed", () => (chatWin = null));
   bark("chat-open");
-  brain.warm(); // start the model while you type, so the first answer comes quicker
+  // Start the on-device model while you type, so the first answer comes quicker (only if it is the brain you picked).
+  const a = store.getSettings().assistant;
+  if (a.enabled && a.brain === "apple") brain.warm();
 }
 
 function chatSay(text: string, anim = "happy") {
@@ -731,90 +757,81 @@ function chatSay(text: string, anim = "happy") {
   send("pet:say", { text: short, anim });
 }
 
-function chatAsk(raw: string) {
-  const text = String(raw ?? "").trim().slice(0, 2000);
-  if (!text || chatBusy) return;
-  touched();
-  chatLog.push({ id: randomUUID(), from: "you", text });
-  const ctx = pocketContext();
-  const quick = pocketReply(text, ctx);
-  stat("chat", { brain: quick ? "pocket" : brain.status === "available" ? "big" : "pocket" });
-  if (quick) {
-    if (quick.setYou) {
-      mem.you = quick.setYou;
-      memDirty = true;
-    }
-    if (quick.remind && !setReminder(quick.remind.ms, quick.remind.what)) quick.text = "I'm already holding 20 reminders. Let some go off first.";
-    else if (quick.remind && reminders.size === 1) quick.text += " (Reminders last until you quit me.)";
-    chatLog.push({ id: randomUUID(), from: "pet", text: quick.text, brain: "pocket" });
-    chatLog = chatLog.slice(-60);
-    chatPush();
-    chatSay(quick.text, quick.anim ?? (quick.effect ? "wave" : "talk"));
-    if (quick.effect) {
-      const e = quick.effect;
-      setTimeout(() => (e === "teach" ? openTeach() : e === "customize" ? openCustomize() : e === "settings" ? openSettings() : applyEffect(e)), 600);
-    }
-    return;
+/** Side effects of a pocket-brain reply (your name, pet moves, timers). Returns the text to show. */
+async function onPocket(quick: PocketReply): Promise<string> {
+  let text = quick.text;
+  if (quick.setYou) {
+    mem.you = quick.setYou;
+    memDirty = true;
   }
-  if (brain.status === "unavailable") {
-    const t = shrug(ctx);
-    chatLog.push({ id: randomUUID(), from: "pet", text: t, brain: "shrug" });
-    chatPush();
-    return chatSay(t, "confused");
+  if (quick.remind && intel) {
+    // Timers and "in 10 min" reminders now go through the action registry and survive restarts.
+    const out = quick.remind.what
+      ? await intel.executor.propose("set_reminder", { at: new Date(Date.now() + quick.remind.ms).toISOString(), text: quick.remind.what }, "user")
+      : await intel.executor.propose("set_timer", { seconds: Math.round(quick.remind.ms / 1000) }, "user");
+    if (out.status !== "done" || !out.result.ok) text = out.status === "done" ? out.result.text : "reason" in out ? out.reason : text;
   }
-  const reply: ChatMsg = { id: randomUUID(), from: "pet", text: "", pending: true, brain: "big" };
-  chatLog.push(reply);
-  chatLog = chatLog.slice(-60);
-  chatBusy = true;
-  chatPush();
-  send("pet:react", { anim: "think" });
-  let lastPush = 0;
-  // What you're doing goes with the question, not the persona, so the chat isn't restarted when it changes.
-  const prompt = ctx.doing ? `Right now the user is ${ctx.doing}.\n${text}` : text;
-  void brain.ask(prompt, brainInstructions(ctx), (ev) => {
-    if (ev.kind === "text") {
-      reply.text = ev.text.replace(/\*\*?/g, ""); // the model sometimes adds markdown emphasis
-      // Streamed text: refresh the window at most ~12 times a second.
-      if (Date.now() - lastPush > 80) (lastPush = Date.now()), chatPush();
-      return;
-    }
-    chatBusy = false;
-    reply.pending = false;
-    if (ev.kind === "done") {
-      reply.text = ev.text.replace(/\*\*?/g, "").trim() || "…";
-      chatSay(reply.text, /\b(ha(ha)+|lol|joke|funny)\b/i.test(reply.text) ? "laugh" : "talk");
-    } else {
-      reply.error = true;
-      reply.brain = ev.error === "unavailable" ? "shrug" : "big";
-      reply.text =
-        ev.error === "guardrail" ? "Not touching that one. Ask me something else?"
-        : ev.error === "unavailable" ? `${shrug(ctx)} (My big brain needs Apple Intelligence turned on in System Settings.)`
-        : "My brain glitched. Try asking again?";
-      chatSay(reply.text, "confused");
-    }
-    chatPush();
-  });
+  if (quick.effect) {
+    const e = quick.effect;
+    setTimeout(() => (e === "teach" ? openTeach() : e === "customize" ? openCustomize() : e === "settings" ? openSettings() : applyEffect(e)), 600);
+  }
+  return text;
 }
 
-// ---- reminders and timers (from chat). Plain timers: nothing runs in between.
-const reminders = new Set<ReturnType<typeof setTimeout>>();
-function setReminder(ms: number, what: string): boolean {
-  if (reminders.size >= 20) return false;
-  const t = setTimeout(() => {
-    reminders.delete(t);
-    const text = what ? `Reminder: ${what}!` : "Time's up!";
-    react("wave", text, { important: true, actions: [{ label: "Got it", kind: "dismiss" }] });
-    if (Notification.isSupported()) new Notification({ title: store.getSettings().petName, body: text }).show();
-  }, ms);
-  reminders.add(t);
-  return true;
+function chatAsk(raw: string, attachments: string[] = []) {
+  if (!intel) return;
+  touched();
+  const s = store.getSettings().assistant;
+  stat("chat", { brain: s.enabled && s.brain !== "none" ? (s.brain === "apple" ? "big" : s.brain) : "pocket" });
+  void intel.assistant.ask(raw, attachments);
 }
 
 function chatClear() {
-  if (chatBusy) return; // wait for the answer in flight
-  chatLog = [];
+  if (!intel || intel.assistant.busy) return; // wait for the answer in flight
+  intel.assistant.clear();
   brain.reset(brainInstructions(pocketContext()));
   chatPush();
+}
+
+/** The character shows what the assistant is doing (listening, thinking, waiting for your OK…). */
+let assistState: AssistState = "idle";
+let assistTimer: ReturnType<typeof setTimeout> | undefined;
+function setAssistState(st: AssistState, detail?: string) {
+  assistState = st;
+  send("pet:assist", { state: st, detail });
+  centerWin?.webContents.send("assist:state", { state: st, detail });
+  clearTimeout(assistTimer);
+  // success / error are moments, not states: fall back to idle.
+  if (st === "success" || st === "error") assistTimer = setTimeout(() => setAssistState("idle"), 2500);
+}
+
+function startIntel() {
+  intel = createIntel({
+    brain,
+    say: (text, anim) => chatSay(text, anim),
+    alert: (text) => react("wave", text, { important: true, actions: [{ label: "Got it", kind: "dismiss" }] }),
+    notify: (title, body) => {
+      // He tells you himself; the system notification is for when he's hidden or you're elsewhere.
+      if (Notification.isSupported() && (!pet?.isVisible() || focus.mode !== "idle" || powerMonitor.getSystemIdleTime() > 60)) new Notification({ title, body }).show();
+    },
+    state: setAssistState,
+    chatUpdate: chatPush,
+    persona: () => brainInstructions(pocketContext()),
+    shrug: () => shrug(pocketContext()),
+    pocket: (text) => pocketReply(text, pocketContext()),
+    onPocket,
+    doing: () => pocketContext().doing ?? "",
+    startFocus: (minutes) => startFocus(minutes),
+    runTrick: (trick, files, targetMB) =>
+      new Promise<ActionResult>((resolve) => {
+        const known = BUILTIN_TRICKS.some((b) => b.id === trick) || store.getTricks().some((t) => t.id === trick && !t.disabled);
+        if (!known) return resolve({ ok: false, text: `I don't know a trick called “${trick}”.` });
+        enqueue({ id: trick, files, targetMB, done: resolve });
+      }),
+    runWorkflow: (name) => runWorkflowByName(name),
+    workflowNames: () => store.getTricks().filter((t) => !t.disabled && t.trigger.type === "command").map((t) => t.name),
+  });
+  intel.reminders.start();
 }
 
 // ---- point and direct: a see-through overlay you click once
@@ -897,7 +914,11 @@ function checkAchievements() {
 
 // ============================================================ running tricks
 
-interface Job { id: string; files: string[]; targetMB?: number; fromSuggestion?: boolean; trick?: Trick; label?: string; screenshot?: boolean }
+interface Job {
+  id: string; files: string[]; targetMB?: number; fromSuggestion?: boolean; trick?: Trick; label?: string; screenshot?: boolean;
+  /** Called once with the outcome (chat file tools wait for it). */
+  done?: (r: ActionResult) => void;
+}
 const queue: Job[] = [];
 let running: { job: Job; abort: AbortController } | null = null;
 const ownOutputs = new Map<string, number>(); // path -> time written, so the watcher ignores them
@@ -915,7 +936,10 @@ function resolveTrick(job: Job): { trick: Trick; label: string; saved?: SavedTri
 
 function enqueue(job: Job) {
   job.files = expandInputs(job.files);
-  if (!job.files.length) return react("confused", "I couldn't find any files in that.", { error: true });
+  if (!job.files.length) {
+    job.done?.({ ok: false, text: "I couldn't find any files in that." });
+    return react("confused", "I couldn't find any files in that.", { error: true });
+  }
   queue.push(job);
   if (running && !job.screenshot) react("eating", `Got it, that's next in line (${queue.length} waiting).`, { important: true });
   pushState();
@@ -931,6 +955,7 @@ async function pump() {
   if (job.screenshot && job.files.some((f) => ownOutputs.has(f) || !fs.existsSync(f))) return void pump();
   const resolved = resolveTrick(job);
   if (!resolved) {
+    job.done?.({ ok: false, text: "I don't know that trick." });
     react("confused", line("confused"), { error: true });
     return pump();
   }
@@ -947,7 +972,9 @@ async function pump() {
       signal: abort.signal,
       onProgress: (step, total) => !job.screenshot && send("pet:progress", total > 1 ? `Step ${step} of ${total}…` : "Working…"),
       toClipboard,
+      desktop: desktopStep,
     });
+    store.addWorkflowRun({ at: new Date().toISOString(), trick: resolved.trick.name, trigger: job.screenshot ? "screenshot" : resolved.trick.trigger.type, ok: true, dryRun: false, summary: `${job.files.length - r.skipped.length} file(s) in, ${r.outputs.length} out${r.skipped.length ? `, ${r.skipped.length} skipped by conditions` : ""}` });
     const now = Date.now();
     r.created.forEach((p) => ownOutputs.set(p, now));
     const at = new Date().toISOString();
@@ -961,6 +988,7 @@ async function pump() {
     awardXp(XP.trick(job.files.length) + (job.fromSuggestion ? XP.suggestionBonus : 0), "trick");
     // Clipboard-only result (e.g. screenshot → clipboard): a quick camera flash and a line, no file buttons.
     if (r.copied && !r.created.length && !r.moved.length) {
+      job.done?.({ ok: true, text: "Copied to your clipboard." });
       if (job.screenshot) {
         send("pet:react", { anim: "snap" });
         bark("screenshot");
@@ -969,6 +997,9 @@ async function pump() {
     }
     const what = r.outputs.length === 1 ? path.basename(r.outputs[0]) : `${r.outputs.length} files`;
     const savedText = saved > 0.1 * MB ? ` Saved ${(saved / MB).toFixed(1)} MB.` : "";
+    // Verified: every output exists, and every original is still there unless a move step moved it.
+    const verified = r.outputs.every((o) => fs.existsSync(o)) && job.files.every((f) => fs.existsSync(f) || r.moved.some((m) => m.from === f));
+    job.done?.({ ok: true, text: `Made ${what}.${savedText} ${r.moved.length ? "" : "Your original is untouched. "}Undo is in my speech bubble.`.trim(), verified, data: { outputs: r.outputs } });
     react("happy", `${line("happy")} Made ${what}.${savedText}`, {
       important: true,
       actions: r.outputs.length
@@ -988,6 +1019,8 @@ async function pump() {
   } catch (e) {
     const msg = e instanceof TrickError ? e.message : `Something broke: ${(e as Error).message}`;
     if (!(e instanceof TrickError)) console.error(e);
+    job.done?.({ ok: false, text: msg });
+    store.addWorkflowRun({ at: new Date().toISOString(), trick: resolved.trick.name, trigger: job.screenshot ? "screenshot" : resolved.trick.trigger.type, ok: false, dryRun: false, summary: msg.slice(0, 120) });
     react("confused", msg, { error: true });
   } finally {
     running = null;
@@ -1019,7 +1052,7 @@ function refreshScreenshotWatch() {
     // Our own outputs carry a "(label)" suffix; real screenshots don't (Windows numbers them "(12)").
     if (ownOutputs.has(file) || /\((?!\d+\))[^)]*\)\.[a-z0-9]+$/i.test(path.basename(file))) return;
     for (const t of store.getTricks().filter((x) => !x.disabled && x.trigger.type === "screenshot")) {
-      const types = t.trigger.fileTypes;
+      const types = fileTypesOf(t.trigger);
       if (types?.length && !types.some((ty) => sameType(ty, extOf(file)))) continue;
       enqueue({ id: t.id, files: [file], screenshot: true });
     }
@@ -1058,6 +1091,75 @@ async function undo(at?: string) {
   store.markUndone(r.at);
   syncTummyAfterUndo();
   react("idle", n ? `Undone. ${r.created.length ? "New files went to the Trash" : "Files moved back"}.` : "Those files were already gone.", { important: true });
+}
+
+// ---- Tricks 2.0: desktop steps, "say it" tricks and scheduled tricks (same engine, same Executor)
+
+/** One desktop step of a trick, through the Executor like a command you typed (source "workflow"). */
+async function desktopStep(step: DesktopStep): Promise<{ ok: boolean; text: string }> {
+  if (step.action === "say") {
+    chatSay(step.text, "talk");
+    return { ok: true, text: step.text };
+  }
+  if (!intel) return { ok: false, text: "Not ready yet." };
+  const [id, params] =
+    step.action === "open_app" ? ["open_app", { name: step.app }]
+    : step.action === "open_url" ? ["open_url", { url: step.url }]
+    : step.action === "open_folder" ? ["open_folder", { folder: step.folder }]
+    : step.action === "timer" ? ["set_timer", { seconds: step.minutes * 60, ...(step.label ? { label: step.label } : {}) }]
+    : ["start_focus", { minutes: step.minutes }];
+  const out = await intel.executor.propose(id, params, "workflow");
+  if (out.status === "done") return { ok: out.result.ok, text: out.result.text };
+  return { ok: false, text: out.status === "confirm" ? "That step needs your OK, so I stopped." : out.reason };
+}
+
+const desktopRunning = new Set<string>();
+/** Run a trick that has only desktop steps (no files). Bounded: one run of a trick at a time. */
+async function runDesktopTrick(trick: Trick | SavedTrick, trigger: string): Promise<ActionResult> {
+  if (desktopRunning.has(trick.name)) return { ok: false, text: `“${trick.name}” is already running.` };
+  desktopRunning.add(trick.name);
+  setAssistState("processing", trick.name);
+  try {
+    const r = await runTrick(trick, [], { allowedFolders: store.getSettings().allowedFolders, ffmpegPath, label: trick.name, desktop: desktopStep });
+    const at = new Date().toISOString();
+    if ("id" in trick) store.updateTrick(trick.id, { runs: (trick.runs ?? 0) + 1, lastRun: at });
+    store.addWorkflowRun({ at, trick: trick.name, trigger, ok: true, dryRun: false, summary: r.said.join(" · ").slice(0, 160) });
+    react("happy", `“${trick.name}” done.`, { important: true });
+    setAssistState("success");
+    stat("trick_run", { kind: "taught", trigger, files: 0 });
+    return { ok: true, text: `Ran “${trick.name}”: ${r.said.join(" ")}`.trim(), verified: true };
+  } catch (e) {
+    const msg = e instanceof TrickError ? e.message : `Something broke: ${(e as Error).message}`;
+    store.addWorkflowRun({ at: new Date().toISOString(), trick: trick.name, trigger, ok: false, dryRun: false, summary: msg.slice(0, 120) });
+    react("confused", `“${trick.name}” stopped: ${msg}`, { error: true });
+    setAssistState("error");
+    return { ok: false, text: `“${trick.name}” stopped: ${msg}` };
+  } finally {
+    desktopRunning.delete(trick.name);
+  }
+}
+
+function runWorkflowByName(name: string): Promise<ActionResult> {
+  const n = name.trim().toLowerCase();
+  const t = store.getTricks().find((x) => !x.disabled && x.trigger.type === "command" && [x.name, x.trigger.phrase ?? ""].some((p) => p.toLowerCase() === n));
+  if (!t) return Promise.resolve({ ok: false, text: `I don't have a trick called “${name}” that you can start by saying it.` });
+  return runDesktopTrick(t, "command");
+}
+
+// Scheduled tricks: a 30 s check, only while at least one scheduled trick is switched on.
+let scheduleTimer: ReturnType<typeof setInterval> | null = null;
+function refreshSchedules() {
+  const any = store.getTricks().some((t) => !t.disabled && t.trigger.type === "schedule");
+  if (any && !scheduleTimer) {
+    scheduleTimer = setInterval(() => {
+      if (isPaused()) return;
+      const now = new Date();
+      for (const t of store.getTricks()) if (!t.disabled && scheduleDue(t, now, t.lastRun)) void runDesktopTrick(t, "schedule");
+    }, 30_000);
+  } else if (!any && scheduleTimer) {
+    clearInterval(scheduleTimer);
+    scheduleTimer = null;
+  }
 }
 
 // ============================================================ tidy
@@ -1601,6 +1703,7 @@ function openTeach(editId?: string) {
 
 function registerHotkeys() {
   refreshScreenshotWatch(); // tricks changed: start or stop the screenshot watcher too
+  refreshSchedules();
   globalShortcut.unregisterAll();
   const safe = (keys: string, fn: () => void) => {
     try {
@@ -1623,7 +1726,9 @@ function registerHotkeys() {
 }
 
 async function pickFilesAndRun(trick: SavedTrick | Trick, id?: string) {
-  const types = trick.trigger.fileTypes;
+  // A trick with only desktop steps (open apps, timers…) needs no files.
+  if (!trick.steps.some(isFileStep)) return void runDesktopTrick(trick, "hotkey");
+  const types = fileTypesOf(trick.trigger);
   const res = await dialog.showOpenDialog({
     title: `Choose files for “${trick.name}”`,
     properties: ["openFile", "multiSelections"],
@@ -1670,7 +1775,8 @@ function warningsFor(trick: Trick, ignoreId?: string): { folder?: string; text: 
     else if (store.getTricks().some((t) => t.id !== ignoreId && t.trigger.type === "hotkey" && t.trigger.keys === keys)) out.push({ text: `Another trick already uses ${keys}.` });
   }
   const steps = trick.steps.map((s) => s.action);
-  if (steps.includes("merge_pdf") && trick.trigger.fileTypes?.length && !trick.trigger.fileTypes.some((t) => t === "pdf")) out.push({ text: "Merging needs PDFs (or images) as input." });
+  const ft = fileTypesOf(trick.trigger);
+  if (steps.includes("merge_pdf") && ft?.length && !ft.some((t) => t === "pdf")) out.push({ text: "Merging needs PDFs (or images) as input." });
   return out;
 }
 
@@ -1899,9 +2005,12 @@ function registerIpc() {
     let n = 0;
     for (const f of res.filePaths) {
       try {
+        // Imported tricks are untrusted: validated like any other, then kept switched OFF until
+        // you've looked at them (Settings → Tricks shows every step).
         const parsed = TrickSchema.safeParse(JSON.parse(fs.readFileSync(f, "utf8")));
         if (parsed.success) {
-          store.saveTrick(parsed.data);
+          const saved = store.saveTrick(parsed.data);
+          store.updateTrick(saved.id, { disabled: true, imported: true });
           n++;
         }
       } catch {
@@ -1910,7 +2019,7 @@ function registerIpc() {
     }
     registerHotkeys();
     broadcast("settings:changed");
-    react(n ? "happy" : "confused", n ? `Learned ${n} trick${n > 1 ? "s" : ""} from a file!` : "Those files didn't contain any tricks I can use.", { important: true });
+    react(n ? "happy" : "confused", n ? `Got ${n} trick${n > 1 ? "s" : ""} from a file. ${n > 1 ? "They're" : "It's"} switched off until you check ${n > 1 ? "them" : "it"} in Settings → Tricks.` : "Those files didn't contain any tricks I can use.", { important: true });
     return n;
   });
   ipcMain.handle("tricks:edit", (_e, id: string) => openTeach(id));
@@ -1946,6 +2055,30 @@ function registerIpc() {
     registerHotkeys();
     broadcast("settings:changed");
     return { ok: true };
+  });
+  ipcMain.handle("teach:dry-run", async (_e, raw: unknown, pick?: boolean) => {
+    const parsed = TrickSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, reason: parsed.error.issues[0].message };
+    let files: { path: string; size: number }[] = [];
+    if (pick && parsed.data.steps.some(isFileStep)) {
+      const res = await dialog.showOpenDialog({ title: "Pick files to try it on (nothing is changed)", properties: ["openFile", "multiSelections"] });
+      if (res.canceled) return { ok: false, reason: "cancelled" };
+      files = res.filePaths.slice(0, 50).map((p) => ({ path: p, size: fs.statSync(p).size }));
+    }
+    const allowed = store.getSettings().allowedFolders;
+    const plan = dryRun(parsed.data, files, {
+      allowed: (f) => {
+        try {
+          assertAllowedFolder(f, allowed);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      appExists: (n) => intel?.appExists(n) ?? true,
+    });
+    store.addWorkflowRun({ at: new Date().toISOString(), trick: parsed.data.name, trigger: parsed.data.trigger.type, ok: true, dryRun: true, summary: `${plan.steps.length} steps, ${plan.warnings.length} warnings` });
+    return { ok: true, plan: { ...plan, files: { kept: plan.files.kept.map((f) => path.basename(f)), skipped: plan.files.skipped.map((f) => path.basename(f)) } } };
   });
   ipcMain.handle("teach:test", async (_e, raw: unknown) => {
     const parsed = TrickSchema.safeParse(raw);
@@ -2009,10 +2142,23 @@ function registerIpc() {
     broadcast("world:changed");
   });
   ipcMain.handle("snacks:scan", () => scanSnacks());
-  ipcMain.handle("chat:init", () => ({ log: chatLog, busy: chatBusy, brain: brain.status, name: store.getSettings().petName }));
+  ipcMain.handle("chat:init", () => ({ ...chatState(), name: store.getSettings().petName }));
   ipcMain.on("chat:open", () => openChat());
-  ipcMain.on("chat:ask", (_e, text: unknown) => chatAsk(String(text ?? "")));
+  ipcMain.on("chat:ask", (_e, payload: unknown) => {
+    // Old renderer: a string. Kile 2.0: { text, files } where files are paths of things you dropped or picked.
+    const p = typeof payload === "string" ? { text: payload, files: [] } : (payload as { text?: unknown; files?: unknown }) ?? {};
+    const files = Array.isArray(p.files) ? p.files.filter((f): f is string => typeof f === "string").slice(0, 20) : [];
+    chatAsk(String(p.text ?? ""), files);
+  });
   ipcMain.on("chat:clear", () => chatClear());
+  ipcMain.on("chat:stop", () => intel?.assistant.stop());
+  ipcMain.on("chat:decide", (_e, p: { token?: unknown; yes?: unknown }) => {
+    if (intel && p && typeof p.token === "string") void intel.assistant.decide(p.token, p.yes === true);
+  });
+  ipcMain.handle("chat:pick-files", async () => {
+    const res = await dialog.showOpenDialog({ title: "Show Kile some files", properties: ["openFile", "multiSelections"] });
+    return res.canceled ? [] : res.filePaths.slice(0, 20);
+  });
   ipcMain.on("talk:reply", (_e, p: { conv: string; i: number }) => p && replyTo(String(p.conv), Number(p.i) || 0));
   ipcMain.handle("direct:init", () => ({ windows: play?.snapshot() ?? [], name: store.getSettings().petName, origin: directWin?.getBounds() ?? { x: 0, y: 0 } }));
   ipcMain.on("direct:pick", (_e, p: { x: number; y: number }) => {
@@ -2042,6 +2188,151 @@ function registerIpc() {
   ipcMain.handle("focus:start", (_e, minutes?: number) => startFocus(minutes));
   ipcMain.handle("focus:stop", () => stopFocus());
   void ITEMS;
+}
+
+// ============================================================ Kile 2.0 IPC (assistant, memory, reminders, workspaces)
+
+async function assistantInfo() {
+  const s = store.getSettings();
+  return {
+    settings: s.assistant,
+    watchActivity: s.watchActivity,
+    keys: intel?.keys.status() ?? { anthropic: false, openai: false },
+    canEncrypt: (await intel?.keys.available()) ?? false,
+    appleStatus: brain.status,
+    platform: process.platform,
+    voice: voice?.state() ?? "off",
+  };
+}
+
+function registerIntelIpc() {
+  const okStr = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
+  ipcMain.handle("assistant:get", () => assistantInfo());
+  ipcMain.handle("assistant:update", async (_e, patch: unknown) => {
+    const cur = store.getSettings();
+    const next = applyAssistantPatch(cur.assistant, patch);
+    // The old "Comment on what I'm doing" switch and the awareness level stay in step.
+    store.updateSettings({ assistant: next, watchActivity: next.awareness > 0 });
+    if (!next.enabled || (cur.assistant.brain === "apple" && next.brain !== "apple")) intel?.stopModels();
+    if (!next.enabled || !next.voice.enabled) voiceStop?.();
+    registerHotkeys();
+    broadcast("settings:changed");
+    chatPush();
+    return assistantInfo();
+  });
+  ipcMain.handle("assistant:set-key", async (_e, id: unknown, key: unknown) => {
+    const r = (await intel?.keys.set(okStr(id, 20), okStr(key, 400))) ?? { ok: false, reason: "Not ready." };
+    return { ...r, info: await assistantInfo() };
+  });
+  ipcMain.handle("assistant:remove-key", async (_e, id: unknown) => {
+    intel?.keys.remove(okStr(id, 20));
+    return assistantInfo();
+  });
+  ipcMain.handle("assistant:detect", async (_e, id: unknown) => {
+    const p = intel?.providers[okStr(id, 20) as keyof Intel["providers"]];
+    if (!p) return { available: false, reason: "Unknown." };
+    try {
+      return await p.detect();
+    } catch {
+      return { available: false, reason: "Couldn't check." };
+    }
+  });
+  ipcMain.handle("assistant:pick-dev-repo", async () => {
+    const res = await dialog.showOpenDialog({ title: "Pick a git repository (read-only)", properties: ["openDirectory"] });
+    if (res.canceled || !res.filePaths[0]) return assistantInfo();
+    const dir = res.filePaths[0];
+    if (!fs.existsSync(path.join(dir, ".git"))) {
+      await dialog.showMessageBox({ type: "info", message: "That folder isn't a git repository.", detail: "Pick the folder that contains the .git folder." });
+      return assistantInfo();
+    }
+    store.updateSettings({ assistant: { ...store.getSettings().assistant, devRepo: dir } });
+    return assistantInfo();
+  });
+  // Buttons in the Command Center: your click is the confirmation (source "button").
+  ipcMain.handle("assistant:run", async (_e, id: unknown, params: unknown) => {
+    if (!intel) return { status: "refused", reason: "Not ready." };
+    const out = await intel.executor.propose(okStr(id, 40), params, "button");
+    if (out.status === "done") react(out.result.ok ? "happy" : "confused", out.result.text, { important: true, error: !out.result.ok });
+    return out;
+  });
+  ipcMain.handle("assistant:history", () => ({ actions: store.getActionLog(), workflows: store.getWorkflowRuns() }));
+  ipcMain.handle("assistant:clear-history", () => (store.clearActionLog(), true));
+
+  // memory
+  ipcMain.handle("memory:list", () => store.getMemories());
+  ipcMain.handle("memory:add", (_e, text: unknown, kind: unknown) => {
+    if (!store.getSettings().assistant.allow.memory) return { ok: false, text: "Memory is switched off." };
+    return intel?.remember(okStr(text), (["preference", "fact", "note"] as const).find((k) => k === kind) ?? "note");
+  });
+  ipcMain.handle("memory:edit", (_e, id: unknown, text: unknown) => {
+    const r = editMemory(store.getMemories(), okStr(id, 64), okStr(text));
+    if (r.ok) store.setMemories(r.items);
+    return r.ok ? { ok: true } : r;
+  });
+  ipcMain.handle("memory:delete", (_e, id: unknown) => (store.setMemories(removeMemory(store.getMemories(), okStr(id, 64))), true));
+  ipcMain.handle("memory:clear", async () => {
+    const { response } = await dialog.showMessageBox({ type: "warning", buttons: ["Forget everything", "Cancel"], cancelId: 1, message: "Forget everything Kile remembers about you?", detail: "This can't be undone. Export first if you want a copy." });
+    if (response !== 0) return false;
+    store.setMemories([]);
+    return true;
+  });
+  ipcMain.handle("memory:export", async () => {
+    const res = await dialog.showSaveDialog({ defaultPath: `kile-memories-${dayKey()}.json` });
+    if (res.canceled || !res.filePath) return false;
+    fs.writeFileSync(res.filePath, JSON.stringify(exportMemories(store.getMemories()), null, 2));
+    return true;
+  });
+  ipcMain.handle("memory:import", async () => {
+    const res = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Kile memories", extensions: ["json"] }] });
+    if (res.canceled || !res.filePaths[0]) return null;
+    try {
+      const r = importMemories(store.getMemories(), JSON.parse(fs.readFileSync(res.filePaths[0], "utf8")), () => randomUUID());
+      store.setMemories(r.items);
+      return { added: r.added, skipped: r.skipped };
+    } catch {
+      return { added: 0, skipped: 0, error: "That file isn't a memory export." };
+    }
+  });
+
+  // reminders
+  ipcMain.handle("reminders:list", () => intel?.reminders.all() ?? []);
+  ipcMain.handle("reminders:cancel", (_e, id: unknown) => intel?.reminders.cancel(okStr(id, 64) || undefined) ?? 0);
+
+  // workspaces
+  ipcMain.handle("workspaces:list", () => store.getWorkspaces());
+  ipcMain.handle("workspaces:save", (_e, raw: unknown) => {
+    const w = (raw ?? {}) as Partial<store.Workspace>;
+    const name = okStr(w.name, 40).trim();
+    if (!name) return { ok: false, reason: "Give it a name." };
+    const list = (v: unknown, f: (x: string) => boolean) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && f(x)).map((x) => x.slice(0, 260)).slice(0, 10) : []);
+    const ws: store.Workspace = {
+      id: typeof w.id === "string" && w.id ? w.id.slice(0, 64) : randomUUID(),
+      name,
+      apps: list(w.apps, (a) => ACTIONS.open_app.params.safeParse({ name: a }).success),
+      folders: list(w.folders, (f) => f.length > 0 && !/[$`|;&<>*?"]/.test(f)),
+      urls: list(w.urls, (u) => ACTIONS.open_url.params.safeParse({ url: u }).success),
+      createdAt: typeof w.createdAt === "string" ? w.createdAt : new Date().toISOString(),
+    };
+    const others = store.getWorkspaces().filter((x) => x.id !== ws.id && x.name.toLowerCase() !== name.toLowerCase());
+    store.setWorkspaces([ws, ...others]);
+    return { ok: true, workspace: ws };
+  });
+  ipcMain.handle("workspaces:delete", (_e, id: unknown) => (store.setWorkspaces(store.getWorkspaces().filter((w) => w.id !== id)), true));
+  ipcMain.handle("workspaces:running-apps", async () => (await runningApps()).map((a) => a.name));
+  ipcMain.handle("workspaces:pick-folder", async () => {
+    const res = await dialog.showOpenDialog({ properties: ["openDirectory"] });
+    return res.canceled ? null : res.filePaths[0] ?? null;
+  });
+
+  // developer notes (plain text, local)
+  ipcMain.handle("notes:list", () => store.getNotes());
+  ipcMain.handle("notes:add", (_e, text: unknown) => {
+    const t = okStr(text, 2000).trim();
+    if (!t) return store.getNotes();
+    store.setNotes([{ id: randomUUID(), text: t, at: new Date().toISOString() }, ...store.getNotes()]);
+    return store.getNotes();
+  });
+  ipcMain.handle("notes:delete", (_e, id: unknown) => (store.setNotes(store.getNotes().filter((n) => n.id !== id)), store.getNotes()));
 }
 
 // ============================================================ app lifecycle
@@ -2149,6 +2440,8 @@ if (!app.requestSingleInstanceLock()) {
   if (process.platform === "win32") app.setAppUserModelId("com.desktoppet.app");
   app.whenReady().then(async () => {
     registerIpc();
+    registerIntelIpc();
+    startIntel();
     const firstRun = await ensureCharacter();
     startUsage(firstRun);
     createPet();
@@ -2217,8 +2510,8 @@ if (!app.requestSingleInstanceLock()) {
       setTimeout(openChat, 1500);
       let i = 0;
       const next = () => {
-        if (chatBusy) return void setTimeout(next, 300);
-        if (i > 0) { const m = chatLog[chatLog.length - 1]; console.log(`[chat] ${asks[i - 1]} -> (${m?.brain}) ${m?.text}`); }
+        if (intel?.assistant.busy) return void setTimeout(next, 300);
+        if (i > 0) { const log = intel?.assistant.log ?? []; const m = log[log.length - 1]; console.log(`[chat] ${asks[i - 1]} -> (${m?.brain}) ${m?.text}${m?.confirm ? ` [confirm: ${m.confirm.summary}]` : ""}`); }
         if (i < asks.length) { chatAsk(asks[i++]); setTimeout(next, 500); return; }
         const shot = process.argv.find((a) => a.startsWith("--chat-shot="))?.slice(12);
         if (shot) setTimeout(() => chatWin?.webContents.capturePage().then((img) => fs.writeFileSync(shot, img.toPNG())), 800);
@@ -2236,6 +2529,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => (quitting = true));
   app.on("will-quit", () => {
     saveMem(true);
+    intel?.stopModels();
+    intel?.reminders.stop();
     brain.stop();
     stopForeground();
     play?.stop();

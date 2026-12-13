@@ -7,6 +7,9 @@ import { randomUUID } from "node:crypto";
 import type { Personality } from "./speech";
 import type { SavedTrick, Trick } from "../shared/trick";
 import type { AvatarConfig } from "../shared/avatar";
+import { DEFAULT_ASSISTANT, migrateAssistant, type AssistantSettings } from "../shared/intel/settings";
+import type { MemoryItem } from "../shared/intel/memory";
+import type { Reminder } from "./intel/reminders";
 
 export interface Settings {
   petName: string;
@@ -49,6 +52,8 @@ export interface Settings {
   /** Anonymous usage stats: null = not asked yet, then the user's yes/no. */
   usageStats: boolean | null;
   hat: string | null;
+  /** Kile 2.0: models, permissions, awareness, voice, developer mode (see shared/intel/settings.ts). */
+  assistant: AssistantSettings;
 }
 
 export interface Progress {
@@ -143,6 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
   checkUpdates: true,
   usageStats: null,
   hat: null,
+  assistant: DEFAULT_ASSISTANT,
 };
 const DEFAULT_PROGRESS: Progress = {
   xp: 0,
@@ -180,7 +186,14 @@ const read = <K extends keyof Schema>(key: K): Schema[K] => structuredClone(stor
 // Settings are read constantly (every movement frame) and change rarely: keep a merged copy.
 let settingsMemo: Settings | null = null;
 // Older saves may miss newer fields: merge over the defaults.
-export const getSettings = (): Settings => ({ ...(settingsMemo ??= { ...DEFAULT_SETTINGS, ...read("settings") }) });
+// The assistant block is nested, so it gets a real migration rather than a shallow merge.
+export const getSettings = (): Settings => {
+  if (!settingsMemo) {
+    const raw = read("settings") as Partial<Settings>;
+    settingsMemo = { ...DEFAULT_SETTINGS, ...raw, assistant: migrateAssistant(raw.assistant, raw.watchActivity ?? true) };
+  }
+  return { ...settingsMemo, assistant: structuredClone(settingsMemo.assistant) };
+};
 export function updateSettings(patch: Partial<Settings>): Settings {
   const next = { ...getSettings(), ...patch };
   store.set("settings", next);
@@ -250,3 +263,40 @@ export const getWorld = (): World => ({ expedition: null, postcards: [], ...(rea
 export const setWorld = (w: World) => store.set("world", w);
 export const getBondRaw = (): unknown => read("bond");
 export const setBondRaw = (b: unknown) => store.set("bond", b);
+
+// ---- Kile 2.0 assistant data: its own file (kile-assistant.json), separate from the main save,
+// so memory can be exported or wiped on its own. API keys are NOT here (see intel/keys.ts).
+export interface Workspace { id: string; name: string; apps: string[]; folders: string[]; urls: string[]; createdAt: string }
+export interface WorkflowRun { at: string; trick: string; trigger: string; ok: boolean; dryRun: boolean; summary: string }
+interface AssistantData {
+  memories: MemoryItem[];
+  reminders: Reminder[];
+  workspaces: Workspace[];
+  /** What Kile did (action id, source, outcome, the app's one-line summary). No contents. */
+  actions: { at: number; action: string; source: string; status: string; summary: string }[];
+  workflowRuns: WorkflowRun[];
+  notes: { id: string; text: string; at: string }[];
+}
+const assistantStore = new Store<AssistantData>({
+  name: "kile-assistant",
+  cache: true,
+  defaults: { memories: [], reminders: [], workspaces: [], actions: [], workflowRuns: [], notes: [] },
+});
+const aread = <K extends keyof AssistantData>(k: K): AssistantData[K] => structuredClone(assistantStore.get(k) ?? ([] as never));
+export const getMemories = () => aread("memories");
+export const setMemories = (m: MemoryItem[]) => assistantStore.set("memories", m.slice(0, 300));
+export const getReminders = () => aread("reminders");
+export const setReminders = (r: Reminder[]) => assistantStore.set("reminders", r);
+export const getWorkspaces = () => aread("workspaces");
+export const setWorkspaces = (w: Workspace[]) => assistantStore.set("workspaces", w.slice(0, 30));
+export const getActionLog = () => aread("actions");
+export function addActionLog(e: AssistantData["actions"][number]) {
+  assistantStore.set("actions", [e, ...aread("actions")].slice(0, 200));
+}
+export const clearActionLog = () => assistantStore.set("actions", []);
+export const getWorkflowRuns = () => aread("workflowRuns");
+export function addWorkflowRun(r: WorkflowRun) {
+  assistantStore.set("workflowRuns", [r, ...aread("workflowRuns")].slice(0, 100));
+}
+export const getNotes = () => aread("notes");
+export const setNotes = (n: AssistantData["notes"]) => assistantStore.set("notes", n.slice(0, 200));

@@ -8,7 +8,8 @@ const fire = (ch: string) => (arg?: unknown) => ipcRenderer.send(ch, arg);
 type Channel =
   | "pet:react" | "pet:state" | "pet:progress" | "pet:suggest" | "pet:open-shelf" | "pet:sleep-mode"
   | "settings:changed" | "progress:changed"
-  | "pet:phys" | "pet:land" | "pet:munch" | "world:changed" | "pet:say" | "pet:force-sleep" | "chat:update";
+  | "pet:phys" | "pet:land" | "pet:munch" | "world:changed" | "pet:say" | "pet:force-sleep" | "chat:update"
+  | "pet:assist" | "assist:state" | "center:tab";
 
 const api = {
   // pet
@@ -82,6 +83,39 @@ const api = {
   openChat: fire("chat:open"),
   chatAsk: fire("chat:ask"),
   chatClear: fire("chat:clear"),
+  chatStop: fire("chat:stop"),
+  chatDecide: fire("chat:decide"),
+  chatPickFiles: invoke("chat:pick-files"),
+  // Kile 2.0 assistant (keys go in, never come out: only "is a key set")
+  assistantGet: invoke("assistant:get"),
+  assistantUpdate: invoke("assistant:update"),
+  assistantSetKey: invoke("assistant:set-key"),
+  assistantRemoveKey: invoke("assistant:remove-key"),
+  assistantDetect: invoke("assistant:detect"),
+  assistantPickDevRepo: invoke("assistant:pick-dev-repo"),
+  assistantRun: invoke("assistant:run"),
+  assistantHistory: invoke("assistant:history"),
+  assistantClearHistory: invoke("assistant:clear-history"),
+  memoryList: invoke("memory:list"),
+  memoryAdd: invoke("memory:add"),
+  memoryEdit: invoke("memory:edit"),
+  memoryDelete: invoke("memory:delete"),
+  memoryClear: invoke("memory:clear"),
+  memoryExport: invoke("memory:export"),
+  memoryImport: invoke("memory:import"),
+  remindersList: invoke("reminders:list"),
+  remindersCancel: invoke("reminders:cancel"),
+  workspacesList: invoke("workspaces:list"),
+  workspacesSave: invoke("workspaces:save"),
+  workspacesDelete: invoke("workspaces:delete"),
+  workspacesRunningApps: invoke("workspaces:running-apps"),
+  workspacesPickFolder: invoke("workspaces:pick-folder"),
+  notesList: invoke("notes:list"),
+  notesAdd: invoke("notes:add"),
+  notesDelete: invoke("notes:delete"),
+  dryRunTrick: invoke("teach:dry-run"),
+  openCenter: fire("center:open"),
+  voiceToggle: fire("voice:toggle"),
   setYou: invoke("talk:set-you"),
   worldSend: invoke("world:send"),
   worldRecall: invoke("world:recall"),

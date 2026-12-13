@@ -7,10 +7,13 @@ import { Action, Ctx } from "./types";
 
 type Step = z.infer<typeof RenameStep>;
 
-export function applyPattern(pattern: string, vars: { name: string; n: number; now: Date }): string {
+export function applyPattern(pattern: string, vars: { name: string; n: number; now: Date; extra?: Record<string, string> }): string {
   const d = vars.now;
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  return pattern
+  let out = pattern;
+  // Your own variables first (Tricks 2.0), so {date}/{name}/{n} keep their built-in meaning.
+  for (const [k, v] of Object.entries(vars.extra ?? {})) out = out.replaceAll(`{${k}}`, v);
+  return out
     .replaceAll("{date}", date)
     .replaceAll("{name}", vars.name)
     .replaceAll("{n}", String(vars.n))
@@ -28,7 +31,7 @@ export const rename: Action<Step> = async (items, step, ctx: Ctx) => {
   let n = 1;
   for (const item of items) {
     const ext = path.extname(item.path);
-    const newName = (applyPattern(step.pattern, { name: item.sourceName, n: n++, now: ctx.now }) || item.sourceName) + ext;
+    const newName = (applyPattern(step.pattern, { name: item.sourceName, n: n++, now: ctx.now, extra: ctx.vars }) || item.sourceName) + ext;
     const dest = uniquePath(path.dirname(item.path), newName);
     if (dest !== item.path) {
       // link + unlink: fails instead of replacing if the name is taken.

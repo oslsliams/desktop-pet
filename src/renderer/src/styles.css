@@ -431,3 +431,38 @@ body[data-view="chat"] { overflow: hidden; }
 .look-thumb { width: 72px; height: 72px; padding: 0; border: 0; border-radius: var(--r-sm); background: var(--well); box-shadow: var(--well-shadow); cursor: pointer; }
 .look-thumb svg { width: 100%; height: 100%; }
 .look-x { position: absolute; top: -4px; right: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--muted); box-shadow: var(--clay-sm); cursor: pointer; font-size: 13px; line-height: 20px; }
+
+/* ---------- chat (Kile 2.0) ---------- */
+.chat.dragging { outline: 3px dashed var(--lilac-d); outline-offset: -6px; }
+.chat-tools { display: flex; gap: 6px; }
+.chat-brain.cloud { background: var(--butter); color: #5a4512; }
+.chat-src { display: block; margin-top: 4px; font-size: 10px; color: var(--muted); opacity: .85; }
+.chat-warn { margin-top: 6px; font-size: 12px; color: #9a4b2e; }
+.chat-files, .chat-attach { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.chat-files { margin-bottom: 4px; }
+.chat-attach span { background: var(--surface-2, var(--well)); border-radius: 99px; padding: 3px 4px 3px 10px; display: inline-flex; align-items: center; gap: 4px; }
+.chat-attach button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; }
+.chat-msg.confirm { border: 2px solid var(--butter-d); }
+.chat-confirm { display: flex; gap: 6px; margin-top: 8px; }
+.chat-confirm button { font: inherit; font-size: 13px; font-weight: 800; border: 0; border-radius: 99px; padding: 6px 12px; cursor: pointer; background: var(--well); color: var(--text); }
+.chat-confirm button.yes { background: var(--mint-d); color: #12392f; }
+.chat-input .chat-icon { background: transparent; color: var(--text); font-size: 15px; width: 30px; }
+.chat-input .chat-icon.mic.on { background: #e5484d; color: #fff; animation: mic-pulse 1.2s infinite; }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .5); } 50% { box-shadow: 0 0 0 6px rgba(229, 72, 77, 0); } }
+@media (prefers-reduced-motion: reduce) { .chat-input .chat-icon.mic.on { animation: none; } }
+.chat button:focus-visible, .chat textarea:focus-visible { outline: 2px solid var(--lilac-d); outline-offset: 2px; }
+
+/* ---------- assistant status badge on the pet (Kile 2.0) ---------- */
+.assist-badge {
+  position: absolute; left: 50%; bottom: calc(100% - 18px); transform: translateX(28px);
+  min-width: 26px; height: 26px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center;
+  font-size: 14px; font-weight: 800; background: #fffdf8; color: #4a3730; pointer-events: none;
+  box-shadow: inset 0 -3px 0 rgba(74,55,48,.07), 0 4px 10px rgba(120,80,90,.25);
+}
+.assist-badge.listening { background: #e5484d; color: #fff; animation: mic-pulse 1.2s infinite; }
+.assist-badge.awaiting { background: #ffe29a; }
+.assist-badge.success { background: #b8f2e6; }
+.assist-badge.error { background: #ffc8dd; }
+.assist-badge.thinking:not(.still), .assist-badge.processing:not(.still) { animation: assist-bob 1.4s infinite ease-in-out; }
+.assist-badge.still { animation: none !important; }
+@keyframes assist-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }

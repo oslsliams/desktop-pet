@@ -13,6 +13,12 @@ import { move } from "./move";
 import { copy } from "./copy";
 import { zip } from "./zip";
 import { clipboard } from "./clipboard";
+import { open_app } from "./open_app";
+import { open_url } from "./open_url";
+import { open_folder } from "./open_folder";
+import { timer } from "./timer";
+import { focus } from "./focus";
+import { say } from "./say";
 
 export const actions: { [K in Step["action"]]: Action<Extract<Step, { action: K }>> } = {
   convert,
@@ -26,4 +32,10 @@ export const actions: { [K in Step["action"]]: Action<Extract<Step, { action: K 
   copy,
   zip,
   clipboard,
+  open_app,
+  open_url,
+  open_folder,
+  timer,
+  focus,
+  say,
 };

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { Icon } from "./Icon";
 import { parseSentence, nameFor } from "../../shared/parse";
-import { AUDIO_TYPES, IMAGE_TYPES, VIDEO_TYPES, describeStep, describeTrigger, type Step, type Trick } from "../../shared/trick";
+import { AUDIO_TYPES, IMAGE_TYPES, VIDEO_TYPES, describeStep, describeTrigger, fileTypesOf, type Step, type Trick } from "../../shared/trick";
 
 const EXAMPLES = [
   "When I take a screenshot, copy it to my clipboard",
@@ -120,7 +120,7 @@ export function Teach() {
     setSteps(t.steps);
     setUnderstood(null);
   };
-  const types = trigger.fileTypes ?? [];
+  const types = fileTypesOf(trigger) ?? [];
   const toggleGroup = (g: string[]) => {
     const on = g.every((t) => types.includes(t));
     const next = on ? types.filter((t) => !g.includes(t)) : [...new Set([...types, ...g])];
@@ -274,7 +274,7 @@ export function Teach() {
             ))}
           <div className="row">
             {saved ? (
-              <span><Icon name="check" size={18} /> Saved. {trick.trigger.type === "drop" ? "Drop matching files on your pet to use it." : trick.trigger.type === "screenshot" ? "Take a screenshot to try it." : `Press ${trick.trigger.keys} to use it.`}</span>
+              <span><Icon name="check" size={18} /> Saved. {trick.trigger.type === "drop" ? "Drop matching files on your pet to use it." : trick.trigger.type === "screenshot" ? "Take a screenshot to try it." : trick.trigger.type === "hotkey" ? `Press ${trick.trigger.keys} to use it.` : trick.trigger.type === "command" ? `Say “${trick.trigger.phrase ?? trick.name}” in chat to use it.` : "It runs by itself at that time while I'm running."}</span>
             ) : (
               <>
                 <button disabled={!check?.ok} onClick={save} title="⌘S / Ctrl+S">

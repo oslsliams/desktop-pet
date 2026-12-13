@@ -32,6 +32,9 @@ interface PetState {
 interface ShelfItem { path: string; name: string; size: number; thumb: string | null }
 
 const BASE = 128;
+/** The little status badge by his head while he works for you. The mic one means the microphone is on. */
+const ASSIST_ICON: Record<string, string> = { listening: "🎙", thinking: "💭", speaking: "💬", processing: "⚙︎", awaiting: "?", success: "✓", error: "!" };
+const ASSIST_LABEL: Record<string, string> = { listening: "Listening (microphone on)", thinking: "Thinking", speaking: "Speaking", processing: "Working on it", awaiting: "Waiting for your OK", success: "Done", error: "Something went wrong" };
 const fmtSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const fmtLeft = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -67,6 +70,8 @@ export function Pet() {
   // Physics & play
   const [phys, setPhys] = useState<{ anim: Anim | null; facing: 1 | -1; mode: string; wall?: "left" | "right" | null }>({ anim: null, facing: 1, mode: "idle" });
   const [forcedSleep, setForcedSleep] = useState(false);
+  // Kile 2.0: what the assistant is doing for you (listening, thinking, waiting for your OK…).
+  const [assist, setAssist] = useState<{ state: string; detail?: string }>({ state: "idle" });
   const [landKey, setLandKey] = useState(0);
   const [hard, setHard] = useState(false);
   const [particles, setParticles] = useState<{ id: number; emoji: string; x: number }[]>([]);
@@ -167,6 +172,15 @@ export function Pet() {
         spawn(emojis);
       }),
       // A line of dialogue that doesn't interrupt what he's doing.
+      api.on("pet:assist", (a: { state: string; detail?: string }) => {
+        setAssist(a);
+        wake();
+        // Reuse the existing animations: the character shows the work.
+        const anim: Partial<Record<string, Anim>> = { listening: "look", thinking: "think", processing: "think", awaiting: "look", success: "happy", error: "confused" };
+        const next = anim[a.state];
+        if (next) play(next, a.state === "success" || a.state === "error" ? 2200 : 0);
+        else if (a.state === "idle") setAnim((cur) => (cur === "think" || cur === "look" ? "idle" : cur));
+      }),
       api.on("pet:say", (m: { text: string; anim?: Anim }) => {
         if (talking.current) return;
         if (m.anim) play(m.anim, 2200);
@@ -196,7 +210,7 @@ export function Pet() {
   }, [state]);
 
   // Frame ticker (paused while the screen is locked; slower with reduced motion).
-  const moodAnim = ["happy", "eating", "confused", "wave", "think", "talk", "love", "laugh", "dizzy", "snap", "surprised"].includes(anim);
+  const moodAnim = ["happy", "eating", "confused", "wave", "think", "talk", "love", "laugh", "dizzy", "snap", "surprised"].includes(anim) || (anim === "look" && assist.state !== "idle");
   const shownAnim: Anim =
     phys.anim && PHYS_FIRST.includes(phys.anim)
       ? phys.anim
@@ -592,6 +606,11 @@ export function Pet() {
               : { width: SPRITE, height: SPRITE }
           }
         />
+        {assist.state !== "idle" && (
+          <div className={`assist-badge ${assist.state} ${reduceMotion ? "still" : ""}`} role="status" aria-label={ASSIST_LABEL[assist.state] ?? assist.state} title={assist.detail ? `${ASSIST_LABEL[assist.state]}: ${assist.detail}` : ASSIST_LABEL[assist.state]}>
+            {ASSIST_ICON[assist.state] ?? "•"}
+          </div>
+        )}
         {state && state.shelf > 0 && (
           <button ref={badgeRef} className="shelf-badge" onClick={toggleShelf} title="Your shelf">
             <Icon name="shelf" size={16} /> {state.shelf}

@@ -207,6 +207,12 @@ export function nameFor(steps: Step[]): string {
       case "copy": return `Copy → ${st.folder.split(/[\\/]/).pop()}`;
       case "zip": return "Zip";
       case "clipboard": return "Copy to clipboard";
+      case "open_app": return st.app;
+      case "open_url": return "Link";
+      case "open_folder": return `Open ${st.folder.split(/[\\/]/).pop()}`;
+      case "timer": return `${st.minutes}-min timer`;
+      case "focus": return `Focus ${st.minutes} min`;
+      case "say": return "Say";
     }
   };
   return steps.map(word).join(" · ").slice(0, 60);
