@@ -32,7 +32,7 @@ const BADGE: Record<string, string> = {
 };
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
-export function Chat() {
+export function Chat({ embedded = false }: { embedded?: boolean } = {}) {
   const [st, setSt] = useState<State>({ log: [], busy: false, brain: "apple" });
   const [name, setName] = useState("");
   const [draft, setDraft] = useState("");
@@ -55,11 +55,11 @@ export function Chat() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (st.busy) api.chatStop();
-      else window.close();
+      else if (!embedded) window.close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [st.busy]);
+  }, [st.busy, embedded]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -111,9 +111,11 @@ export function Chat() {
               New chat
             </button>
           )}
-          <button className="chat-clear" onClick={() => api.openCenter()} title="Command Center: reminders, memory, workflows, settings">
-            ⌘ Center
-          </button>
+          {!embedded && (
+            <button className="chat-clear" onClick={() => api.openCenter()} title="Command Center: reminders, memory, workflows, settings">
+              Center
+            </button>
+          )}
         </div>
       </header>
 

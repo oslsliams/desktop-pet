@@ -115,6 +115,8 @@ const api = {
   notesDelete: invoke("notes:delete"),
   dryRunTrick: invoke("teach:dry-run"),
   openCenter: fire("center:open"),
+  openWindow: fire("window:open"),
+  runTrickNow: invoke("tricks:run-now"),
   voiceToggle: fire("voice:toggle"),
   setYou: invoke("talk:set-you"),
   worldSend: invoke("world:send"),

@@ -21,6 +21,8 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kile-measure-"));
 const settings = { checkUpdates: false, watchActivity: false, usageStats: false, ...extra };
 fs.writeFileSync(path.join(profile, "desktop-pet.json"), JSON.stringify({ settings }));
 
+// Run the app as an app even when this script itself runs on Electron's Node (ELECTRON_RUN_AS_NODE).
+const childEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "ELECTRON_RUN_AS_NODE"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** cputime (s) and rss (MB) of `root` and everything it started. */
@@ -45,7 +47,7 @@ function parseTime(t) {
 }
 
 async function run(secs, measure) {
-  const child = spawn(electron, [".", `--profile=${profile}`], { stdio: "ignore" });
+  const child = spawn(electron, [".", `--profile=${profile}`], { stdio: "ignore", env: childEnv });
   await wait(15_000); // start-up and first-run drawing don't count
   const a = tree(child.pid);
   const t0 = Date.now();

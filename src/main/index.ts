@@ -35,6 +35,7 @@ import { brainInstructions, pocketReply, shrug, type PocketContext, type PocketR
 import { createIntel, type Intel } from "./intel/host";
 import type { AssistState } from "./intel/assistant";
 import type { ActionResult } from "./intel/executor";
+import { Voice } from "./intel/voice";
 import { safeMove } from "./safety";
 import { ANIMS, STARTER_AVATAR, sanitizeAvatar } from "../shared/avatar";
 import * as store from "./store";
@@ -698,8 +699,8 @@ const brain = new Brain(
 );
 let intel: Intel | null = null;
 let centerWin: BrowserWindow | null = null;
-let voice: { state(): string } | null = null;
-let voiceStop: (() => void) | null = null;
+let voice: Voice | null = null;
+const voiceStop = () => voice?.shutdown();
 
 function pocketContext(): PocketContext {
   const s = store.getSettings();
@@ -832,6 +833,30 @@ function startIntel() {
     workflowNames: () => store.getTricks().filter((t) => !t.disabled && t.trigger.type === "command").map((t) => t.name),
   });
   intel.reminders.start();
+  voice = new Voice({
+    platform: process.platform,
+    helper: process.platform !== "darwin" ? null : app.isPackaged ? path.join(process.resourcesPath, "native", "listen-helper") : path.join(app.getAppPath(), "native", "bin", "listen-helper"),
+    onState: (st, detail) => {
+      // The red mic badge on the pet is on for exactly as long as the microphone is.
+      setAssistState(st === "listening" ? "listening" : assistState === "listening" ? "idle" : assistState, detail);
+      chatPush();
+    },
+    onPartial: (text) => send("pet:say", { text: `“${text.slice(-80)}”`, anim: "look" }),
+    onFinal: (text) => {
+      openChat();
+      chatAsk(text);
+    },
+    onError: (msg) => react("confused", msg, { important: true }),
+  });
+  syncVoice();
+}
+
+/** Voice follows Settings: on only if the assistant and voice are both on. */
+function syncVoice() {
+  if (!voice) return;
+  const a = store.getSettings().assistant;
+  voice.enabled = a.enabled && a.voice.enabled;
+  if (!voice.enabled) voice.shutdown();
 }
 
 // ---- point and direct: a see-through overlay you click once
@@ -1649,6 +1674,7 @@ function mainMenuTemplate(inTray: boolean): MenuItemConstructorOptions[] {
       },
     },
     { label: "Reset position", click: resetPosition },
+    { label: "Command Center…", accelerator: "CommandOrControl+Alt+J", click: () => openCenter() },
     { label: "Settings…", accelerator: "CommandOrControl+,", click: () => openSettings() },
     pendingUpdate
       ? { label: `Update to ${pendingUpdate.version}…`, click: () => void installUpdate() }
@@ -1664,7 +1690,8 @@ function showContextMenu() {
 
 function openWindow(existing: BrowserWindow | null, view: string, title: string, w: number, h: number): BrowserWindow {
   if (existing && !existing.isDestroyed()) {
-    if (existing.webContents.getURL().split("#")[1] !== view) rendererUrl(existing, view);
+    const cur = existing.webContents.getURL().split("#")[1] ?? "";
+    if (cur !== view && cur.split(":")[0] !== view) rendererUrl(existing, view);
     existing.show();
     existing.focus();
     return existing;
@@ -1694,6 +1721,19 @@ const openBackpack = () => {
   p.newItems = [];
   store.setProgress(p);
 };
+/** Kile 2.0 Command Center: one window for chat, commands, workflows, workspaces, reminders, memory… */
+function openCenter(tab?: string) {
+  const fresh = !centerWin || centerWin.isDestroyed();
+  // A new window reads its first section from the address (#center:Memory); an open one gets a message.
+  centerWin = openWindow(centerWin, fresh && tab ? `center:${tab}` : "center", `${store.getSettings().petName} · Command Center`, 900, 680);
+  if (fresh) centerWin.on("closed", () => (centerWin = null));
+  if (tab && !fresh) {
+    const w = centerWin;
+    const go = () => w.webContents.send("center:tab", tab);
+    if (w.webContents.isLoading()) w.webContents.once("did-finish-load", go);
+    else go();
+  }
+}
 function openTeach(editId?: string) {
   teachWin = openWindow(teachWin, editId ? `teach:${editId}` : "teach", editId ? "Edit Trick" : "Teach a Trick", 560, 760);
   react("idle", line("teach"));
@@ -1717,6 +1757,11 @@ function registerHotkeys() {
   safe("CommandOrControl+Alt+T", () => openTeach());
   safe("CommandOrControl+Alt+G", () => openDirect());
   safe("CommandOrControl+Alt+K", () => openChat());
+  safe("CommandOrControl+Alt+J", () => openCenter());
+  const va = store.getSettings().assistant;
+  if (va.enabled && va.voice.enabled && !safe(va.voice.hotkey, () => voice?.toggle())) {
+    setTimeout(() => react("confused", `Couldn't use ${va.voice.hotkey} for push-to-talk. Another app may own it. Pick another in Command Center → Settings.`, { error: true }), 4000);
+  }
   for (const t of store.getTricks()) {
     if (t.trigger.type !== "hotkey" || t.disabled) continue;
     if (!safe(t.trigger.keys, () => pickFilesAndRun(t))) {
@@ -2215,7 +2260,7 @@ function registerIntelIpc() {
     // The old "Comment on what I'm doing" switch and the awareness level stay in step.
     store.updateSettings({ assistant: next, watchActivity: next.awareness > 0 });
     if (!next.enabled || (cur.assistant.brain === "apple" && next.brain !== "apple")) intel?.stopModels();
-    if (!next.enabled || !next.voice.enabled) voiceStop?.();
+    syncVoice();
     registerHotkeys();
     broadcast("settings:changed");
     chatPush();
@@ -2253,9 +2298,24 @@ function registerIntelIpc() {
   ipcMain.handle("assistant:run", async (_e, id: unknown, params: unknown) => {
     if (!intel) return { status: "refused", reason: "Not ready." };
     const out = await intel.executor.propose(okStr(id, 40), params, "button");
-    if (out.status === "done") react(out.result.ok ? "happy" : "confused", out.result.text, { important: true, error: !out.result.ok });
+    // The Command Center shows the result itself; the character just reacts.
+    if (out.status === "done") setAssistState(out.result.ok ? "success" : "error");
     return out;
   });
+  ipcMain.on("voice:toggle", () => voice?.toggle());
+  ipcMain.on("window:open", (_e, which: unknown) => {
+    ({ settings: openSettings, teach: () => openTeach(), customize: openCustomize, backpack: openBackpack, world: () => openWorld("explore"), journal: () => openWorld("journal"), chat: openChat } as Record<string, () => unknown>)[String(which)]?.();
+  });
+  // "Run now" from the Command Center: your click starts it (desktop tricks run, file tricks ask for files).
+  ipcMain.handle("tricks:run-now", async (_e, id: unknown) => {
+    const t = store.getTricks().find((x) => x.id === id);
+    if (!t) return { ok: false, text: "That trick is gone." };
+    if (t.disabled) return { ok: false, text: "Turn it on first." };
+    if (!t.steps.some(isFileStep)) return runDesktopTrick(t, "button");
+    await pickFilesAndRun(t);
+    return { ok: true, text: "Pick the files to run it on." };
+  });
+  ipcMain.on("center:open", (_e, tab?: unknown) => openCenter(typeof tab === "string" ? tab : undefined));
   ipcMain.handle("assistant:history", () => ({ actions: store.getActionLog(), workflows: store.getWorkflowRuns() }));
   ipcMain.handle("assistant:clear-history", () => (store.clearActionLog(), true));
 
@@ -2525,13 +2585,14 @@ if (!app.requestSingleInstanceLock()) {
       const w = BrowserWindow.getAllWindows().filter((x) => x !== pet && x.isVisible()).pop();
       void w?.webContents.capturePage().then((img) => (fs.writeFileSync(shot, img.toPNG()), console.log("[shot]", shot)));
     }, 6000);
-    ({ customize: openCustomize, settings: openSettings, teach: () => openTeach(), backpack: openBackpack, world: () => openWorld("explore"), journal: () => openWorld("journal"), direct: () => setTimeout(openDirect, 2500), talk: () => setTimeout(() => startConversation(), 2500), chat: () => setTimeout(openChat, 1500) } as Record<string, () => unknown>)[open ?? ""]?.();
+    ({ center: () => openCenter(process.argv.find((a) => a.startsWith("--center-tab="))?.slice(13)), customize: openCustomize, settings: openSettings, teach: () => openTeach(), backpack: openBackpack, world: () => openWorld("explore"), journal: () => openWorld("journal"), direct: () => setTimeout(openDirect, 2500), talk: () => setTimeout(() => startConversation(), 2500), chat: () => setTimeout(openChat, 1500) } as Record<string, () => unknown>)[open ?? ""]?.();
   });
   app.on("before-quit", () => (quitting = true));
   app.on("will-quit", () => {
     saveMem(true);
     intel?.stopModels();
     intel?.reminders.stop();
+    voice?.shutdown();
     brain.stop();
     stopForeground();
     play?.stop();

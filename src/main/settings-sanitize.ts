@@ -2,6 +2,16 @@
 // backup) before it is stored. Pure, so it can be tested without Electron.
 import path from "node:path";
 import type { Settings } from "./store";
+import { migrateAssistant } from "../shared/intel/settings";
+
+/**
+ * A saved settings object (from any version, 0.1 to 2.0) merged over the defaults. Older saves
+ * miss newer fields; the nested assistant block gets a real migration. Pure; used by the store.
+ */
+export function mergeSettings(defaults: Settings, raw: unknown): Settings {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Settings>;
+  return { ...defaults, ...r, assistant: migrateAssistant(r.assistant, r.watchActivity ?? defaults.watchActivity) };
+}
 
 const BOOL_KEYS = ["walking", "reduceMotion", "snapToBottom", "watchDownloads", "watchDesktop", "notifyLongTasks", "launchAtLogin", "hideDockIcon", "showTray", "outfitOfDay", "watchActivity", "checkUpdates"] as const;
 const RANGES: [keyof Settings, number, number][] = [

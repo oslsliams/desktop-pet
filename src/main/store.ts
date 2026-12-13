@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import type { Personality } from "./speech";
 import type { SavedTrick, Trick } from "../shared/trick";
 import type { AvatarConfig } from "../shared/avatar";
-import { DEFAULT_ASSISTANT, migrateAssistant, type AssistantSettings } from "../shared/intel/settings";
+import { DEFAULT_ASSISTANT, type AssistantSettings } from "../shared/intel/settings";
+import { mergeSettings } from "./settings-sanitize";
 import type { MemoryItem } from "../shared/intel/memory";
 import type { Reminder } from "./intel/reminders";
 
@@ -188,10 +189,7 @@ let settingsMemo: Settings | null = null;
 // Older saves may miss newer fields: merge over the defaults.
 // The assistant block is nested, so it gets a real migration rather than a shallow merge.
 export const getSettings = (): Settings => {
-  if (!settingsMemo) {
-    const raw = read("settings") as Partial<Settings>;
-    settingsMemo = { ...DEFAULT_SETTINGS, ...raw, assistant: migrateAssistant(raw.assistant, raw.watchActivity ?? true) };
-  }
+  if (!settingsMemo) settingsMemo = mergeSettings(DEFAULT_SETTINGS, read("settings"));
   return { ...settingsMemo, assistant: structuredClone(settingsMemo.assistant) };
 };
 export function updateSettings(patch: Partial<Settings>): Settings {
