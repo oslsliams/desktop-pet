@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: Kile 2.0 (branch kile-2.0, not released)
+## 2.0.0: Kile 2.0
 
 Kile becomes a desktop companion that does things for you, and stays a character first.
 
